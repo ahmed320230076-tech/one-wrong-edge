@@ -73,6 +73,10 @@ The shapes are made up, so their true flat form is known. Only the judging uses 
 program. The **map error** compares all distances on a map with the true ones, after the best change
 of scale: 0.02 means 2% off. A map is good up to 0.1.
 
+**Noise** moves every dot by a random amount in each direction, and its number is the standard
+deviation. For comparison: the nearest neighbour of a dot is about 0.9 away, the next layer of the
+roll about 6.
+
 ### One wrong edge
 
 ![Map error of 100 rolls with 0, 1, 2, 4 and 8 wrong edges](results/figures/one_edge.png)
@@ -110,7 +114,8 @@ neighbours and take out what leaves the sheet.
 
 Up to a noise of 0.3 the repaired maps are as good as if I had removed the wrong edges by hand,
 knowing the truth. At 0.5 the program refuses 19 of 100 rolls, although one of its 15 maps was good
-on 17 of them. At 1 the layers blur, and it refuses every roll.
+on 17 of them. At 1 the noise is larger than the distance to the nearest neighbour, and it refuses
+every roll.
 
 Which part does the work?
 
@@ -128,8 +133,9 @@ Rolls whose map is good and trusted. A good map has a map error of at most 0.1. 
 
 With little noise, asking both ends is nearly enough. With more noise the two parts together find
 clearly more maps than either alone. Cutting the busiest edge again and again (Cukierski and Foran
-2008) was my first idea, because it goes straight for the wrong edge. It is slower and finds fewer
-maps, and only here were some trusted and wrong. It is not part of the program.
+2008) was my first idea, because it goes straight for the wrong edge. It has to find all ways again
+after every cut, so I tried it on 30 rolls only. It finds fewer maps, and only here were some
+trusted and wrong. The program does not use it.
 
 ### When can a map be trusted?
 

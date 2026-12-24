@@ -77,6 +77,13 @@ def percent(share):
     return f"{100 * share:.0f}"
 
 
+@cache
+def nearest():
+    """The median distance from a dot to its nearest neighbour, on rolls without noise."""
+    rolls = [distances(make("roll", N, 0, seed).points) for seed in range(1000, 1010)]
+    return float(np.median([np.sort(D, axis=1)[:, 1] for D in rolls]))
+
+
 def neighbours(k):
     """The test rolls at the notebook's noise with the usual graph of k neighbours."""
     rolls, _ = report.luck_rows(RESULTS)
@@ -180,12 +187,14 @@ def how_it_works():
 def first_results():
     yield "after the best change of scale: {} means {}% off. A map is good up to {}.", \
         0.02, percent(0.02), report.GOOD
+    yield ("the nearest neighbour of a dot is about {} away, the next layer of the roll about {}.",
+           f"{nearest():.1f}", round(2 * np.pi))  # one turn of the roll is 2 pi further out
     after = with_added(1)
     yield ("A usual graph with {} or {} neighbours makes them by itself.",
            *sorted({r["from_k"] for r in after}))
     length = f"{median(after, 'length'):.1f}"
     assert sum(r["length"] < float(length) for r in after) >= len(after) / 2
-    assert abs(float(length) - 2 * np.pi) < 0.2  # one turn of the roll is 2 pi further out
+    assert abs(float(length) - 2 * np.pi) < 0.2
     yield ("half of them are shorter than {}, which is about the gap between {} layers.",
            length, WORDS[2])
     times = np.median([r["true_way"] / r["length"] for r in after])
@@ -220,7 +229,9 @@ def the_repair():
     yield ("At {} the program refuses {} of {} rolls, although one of its {} maps was good on {} "
            "of them.", 0.5, len(refused), len(strong), GRAPHS, had)
     assert all(report.roles(run)["tool"]["answer"] == "no map" for run in repair_runs()[1].values())
-    yield "At {} the layers blur, and it refuses every roll.", 1
+    assert nearest() < 1
+    yield ("At {} the noise is larger than the distance to the nearest neighbour, and it refuses "
+           "every roll.", 1)
 
     both, plane, tool, cut = (ways(way) for way in ("mutual", "plane", "tool", "cut"))
     assert all(both[x][0] >= 0.95 * both[x][2] for x in both if x <= LITTLE_NOISE)
@@ -231,7 +242,8 @@ def the_repair():
     assert all(share[x] >= 0 for x in share) and share[0.5] > 0
     assert sum(wrong for _, wrong, _ in cut.values()) > 0
     assert not any(wrong for one in (both, plane, tool) for _, wrong, _ in one.values())
-    yield ("It is slower and finds fewer maps, and only here were some trusted and wrong.",)
+    yield ("so I tried it on {} rolls only. It finds fewer maps, and only here were some trusted "
+           "and wrong.", *{rolls for _, _, rolls in cut.values()})
 
 
 def trust():
