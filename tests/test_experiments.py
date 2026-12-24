@@ -47,8 +47,8 @@ def smaller(monkeypatch, module, n):
 
 
 def test_the_sizes_of_the_full_and_of_the_quick_run():
-    assert [len(m.jobs(False)) for m in MODULES] == [100, 101, 500, 2625, 2625, 350, 40, 6, 140]
-    assert [len(m.jobs(True)) for m in MODULES] == [2, 3, 4, 16, 16, 14, 2, 3, 4]
+    assert [len(m.jobs(False)) for m in MODULES] == [100, 601, 500, 2625, 2625, 350, 40, 6, 140]
+    assert [len(m.jobs(True)) for m in MODULES] == [2, 7, 4, 16, 16, 14, 2, 3, 4]
     assert luck.KS == (5, 6, 7, 8, 9, 10, 12, 15, 20, 30)
     assert repair.NOISES == (0.0, 0.1, 0.3, 0.5, 1.0)
     assert (repair.CUT_ROLLS, repair.CUT_KS, shapes.SEEDS) == (30, (8, 12), 50)
@@ -72,7 +72,8 @@ def test_tuning_and_test_seeds_never_mix():
             assert large == set(range(2000, 2025))
     for module in (one_edge, repair, shapes, methods, size):
         assert {seed for _, seed in module.jobs(False)} <= set(common.TEST_SEEDS)
-    assert [seed for _, seed in luck.jobs(False)] == [42, *range(1000, 1100)]
+    rolls = [(noise, seed) for noise in (0.03, *repair.NOISES) for seed in range(1000, 1100)]
+    assert luck.jobs(False) == [(0.03, 42), *rolls]
     assert [seed for _, seed in digits.jobs(False)] == [42, *range(1000, 1005)]
 
 
@@ -91,7 +92,7 @@ def test_quick_gives_the_same_files_with_1_and_2_processes(tmp_path, monkeypatch
     # One real --quick job of each experiment (two where rows must stay in job order).
     some = {
         one_edge: [("roll", 3000)],
-        luck: [("roll", 3000), ("roll", 3001)],
+        luck: [(0.03, 3000), (0.5, 3001)],
         repair: [(0.5, 3000)],
         limits: [(("roll", 100, 0.5), 3000), (("bowl", 100, 0.1), 3001)],
         trust: [(("roll", 100, 0.5), 3002)],
@@ -135,7 +136,7 @@ def test_a_failing_job_is_named_and_the_old_files_stay(tmp_path, monkeypatch, ca
     code = run.main(["--quick", "--only", "luck", "--processes", "1", "--out", str(tmp_path)])
     assert code == 1
     message = capsys.readouterr().err
-    assert "luck failed for data roll, seed 42: ZeroDivisionError: boom" in message
+    assert "luck failed for data 0.03, seed 42: ZeroDivisionError: boom" in message
     assert (tmp_path / "luck.csv").read_text(encoding="utf-8") == "old\n"
     assert not (tmp_path / "setup.json").exists()
 
@@ -220,8 +221,8 @@ def test_only_the_first_30_rolls_are_cut(monkeypatch):
 
 
 def test_the_lab_numbers_of_seed_42_come_out_of_luck():
-    rows = {row["k"]: row for row in lines(luck, luck.run("roll", 42, False))}
-    assert list(rows) == list(luck.KS)
+    rows = {row["k"]: row for row in lines(luck, luck.run(0.03, 42, False))}
+    assert list(rows) == list(luck.KS) and rows[8]["noise"] == 0.03
     assert f"{rows[8]['map_error']:.4f}" == "0.0280"  # printed in the notebook
     assert f"{rows[10]['map_error']:.4f}" == "0.3661"
     assert rows[8]["wrong"] == 0 and rows[10]["wrong"] > 0 and rows[8]["pieces"] == 1
