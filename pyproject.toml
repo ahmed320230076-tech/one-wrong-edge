@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "one-wrong-edge"
 version = "0.1.0"
 description = "A flat map of a rolled-up sheet that notices a wrong edge and repairs it"
+readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = ["numpy>=1.25", "scipy", "matplotlib"]

@@ -1,0 +1,509 @@
+"""The README against results/ and the code: a changed result, setting or typing mistake fails.
+
+A claim is a sentence of the README with {} where its numbers belong, followed by those numbers,
+worked out here. What the words say is asserted beside it.
+"""
+
+import inspect
+import json
+import platform
+import re
+import shlex
+from functools import cache
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+import digits
+import limits
+import luck
+import methods
+import report
+import size
+from common import N, make, measure, without_wrong
+from unroll import cli
+from unroll.graph import distances
+from unroll.repair import FITS, KS, LIMITS, THREAD
+from unroll.shapes import SHAPES, hole_of_window, spiral_length
+
+ROOT = Path(__file__).resolve().parent.parent
+RESULTS = ROOT / "results"
+README = (ROOT / "README.md").read_text(encoding="utf-8")
+FOLDED = " ".join(README.split())
+SETUP = json.loads((RESULTS / "setup.json").read_text(encoding="utf-8"))
+WORDS = "zero one two three four five six seven eight nine ten eleven twelve".split()
+GRAPHS = len(KS) * (2 + len(LIMITS))
+LITTLE_NOISE = 0.3
+
+
+def source(file):
+    return (ROOT / file).read_text(encoding="utf-8")
+
+
+@cache
+def rows_of(file):
+    return report.test_rows(RESULTS, file)
+
+
+@cache
+def repair_runs():
+    return report.repair_runs(RESULTS)
+
+
+@cache
+def every_run(file):
+    """The runs of limits.csv or trust.csv."""
+    return limits.runs_of(report.read(RESULTS, file))
+
+
+def errors(role, noises):
+    return [e for noise in noises for e in report.errors(repair_runs()[noise], role).values()]
+
+
+def good(found):
+    return sum(map(report.is_good, found))
+
+
+def with_added(number):
+    return [r for r in rows_of("one_edge.csv") if r["added"] == number]
+
+
+def median(rows, field):
+    return float(np.median([row[field] for row in rows]))
+
+
+def percent(share):
+    return f"{100 * share:.0f}"
+
+
+def neighbours(k):
+    """The test rolls at the notebook's noise with the usual graph of k neighbours."""
+    rolls, _ = report.luck_rows(RESULTS)
+    return [row for rows in rolls.values() for row in rows if row["k"] == k]
+
+
+def trusted(file, thread=THREAD):
+    """(right, wrong): how many maps the rule trusts, with this limit on the busiest edge."""
+    chosen = [limits.decide(run, FITS, thread) for run in every_run(file)]
+    kept = [row for row, answer in chosen if answer != "no map"]
+    right = sum(map(limits.is_right, kept))
+    return right, len(kept) - right
+
+
+def with_points(n):
+    """This tool's answers for rolls of n points with little noise."""
+    return [
+        r
+        for r in rows_of("size.csv")
+        if r["graph"] == "chosen" and r["n"] == n and r["noise"] == min(size.NOISES)
+    ]
+
+
+def shape(name, noise=0.1):
+    """(usual, chosen) for every test seed of one shape."""
+    return report.usual_and_chosen(report.shape_runs(RESULTS)[name, noise])
+
+
+def ways(way):
+    """{noise: (good and trusted, trusted and wrong, rolls)} for one kind of repair alone."""
+    found = {}
+    for noise, here in repair_runs().items():
+        results = report.way_results(here, way).values()
+        fine = [report.is_good(row["map_error"]) for row, answer in results if answer != "no map"]
+        found[noise] = sum(fine), len(fine) - sum(fine), len(results)
+    return found
+
+
+# fmt: off
+# The claims, in the order of the README.
+
+
+def opening():
+    yield "Take a long strip of paper with {} dots on it", N
+    before, after = with_added(0), with_added(1)
+    edges = f"{round(median(after, 'edges'), -2):,.0f}"
+    yield "One is enough, among {} right ones.", edges
+    assert good(r["map_error"] for r in before) == len(before) == len(after)
+    assert good(r["map_error"] for r in after) == 0
+    yield ("I put a single wrong edge into the graphs of {} rolls that had good maps before. Not "
+           "one good map was left", len(after))
+    assert abs(median(after, "share_of_pairs") - 0.25) < 0.01
+    yield ("A quarter of all pairs of dots now have their way through this edge. The distances on "
+           "the map were {}% off before. Now they are {}% off.",
+           percent(median(before, "map_error")), percent(median(after, "map_error")))
+    maps = [r for here in repair_runs().values() for rows in here.values() for r in rows
+            if report.is_candidate(r)]
+    loud = {fine: [r["misfit"] > FITS for r in maps if report.is_good(r["map_error"]) == fine]
+            for fine in (True, False)}
+    yield ("On {} maps this alarm found {} of the {} bad ones, and it also rang for {} of the {} "
+           "good ones.", f"{len(maps):,}", f"{sum(loud[False]):,}", f"{len(loud[False]):,}",
+           sum(loud[True]), f"{len(loud[True]):,}")
+    little = [noise for noise in repair_runs() if noise <= LITTLE_NOISE]
+    usual, tool = errors("usual", little), errors("tool", little)
+    assert good(tool) == len(tool)
+    yield ("On {} rolls with little noise the usual method gave {} good maps, although it got the "
+           "best of {} settings for each roll. With the repair all {} are good, and their "
+           "distances are {}% off instead of {}%.", len(usual), good(usual), WORDS[len(luck.KS)],
+           len(tool), percent(np.median(tool)), percent(np.median(usual)))
+    flat = [r for r in every_run("trust.csv") if r[0]["shape"] in report.NO_SHEET]
+    assert all(limits.decide(rows)[1] == "no map" for rows in flat)
+    right, wrong = trusted("trust.csv")
+    yield ("I tried it on {} new data sets. It refused all {} bowls and tubes, which cannot be "
+           "laid flat. It trusted {} maps, and {} of them were wrong.",
+           f"{len(every_run('trust.csv')):,}", f"{len(flat):,}", right + wrong, wrong)
+    _, own = report.luck_rows(RESULTS)
+    assert min(r["map_error"] for r in own) < 0.03  # "nearly perfect"
+    others = neighbours(report.NOTEBOOK_K)
+    yield ("On {} other rolls the same setting gave {} good maps.",
+           len(others), good(r["map_error"] for r in others))
+    assert sum(r["wrong"] > 0 for r in others) > len(others) / 2
+    yield ("The page starts with a roll that has no wrong edge. Most rolls do have some:",)
+
+
+def how_it_works():
+    yield "joined to its nearest neighbours, {} for example.", report.NOTEBOOK_K
+    versions = GRAPHS // len(KS)
+    yield ("It makes {} graphs, with {}, {} and {} neighbours in {} versions each:",
+           GRAPHS, *KS, WORDS[versions])
+    yield "*plane check*, in {} strengths:", WORDS[len(LIMITS)]
+    yield "leaves this local plane by more than {}, {} or {} degrees goes.", *LIMITS
+    yield ("A map is trusted if its misfit is at most {}, if its graph held together without extra "
+           "edges, and if no single edge carries more than {}% of all ways.", FITS, percent(THREAD))
+    assert limits.choose_limits(report.read(RESULTS, "limits.csv")) == (FITS, THREAD)
+    one_in = re.search(r"wrong \* (\d+) <= right \+ wrong", inspect.getsource(limits))[1]
+    yield ("I chose the {} limits on {} data sets that are not used for the results: they trust as "
+           "many right maps as possible, with at most {} wrong one in {}.",
+           WORDS[2], f"{len(every_run('limits.csv')):,}", 1, one_in)
+
+
+def first_results():
+    yield "after the best change of scale: {} means {}% off. A map is good up to {}.", \
+        0.02, percent(0.02), report.GOOD
+    after = with_added(1)
+    yield ("A usual graph with {} or {} neighbours makes them by itself.",
+           *sorted({r["from_k"] for r in after}))
+    length = f"{median(after, 'length'):.1f}"
+    assert sum(r["length"] < float(length) for r in after) >= len(after) / 2
+    assert abs(float(length) - 2 * np.pi) < 0.2  # one turn of the roll is 2 pi further out
+    yield ("half of them are shorter than {}, which is about the gap between {} layers.",
+           length, WORDS[2])
+    times = np.median([r["true_way"] / r["length"] for r in after])
+    yield "But the true way between their ends is {} times as long.", WORDS[round(times)]
+    steps = [median(with_added(a), "map_error") for a in (0, 1, 2, 4, 8)]
+    assert steps == sorted(steps) and steps[1] - steps[0] > steps[-1] - steps[1]
+    yield ("More wrong edges make the map a little worse. Most of the damage is done by the first "
+           "one.",)
+    rolls = sum(map(len, repair_runs().values()))
+    yield "Every dot is one map: the {} graphs of {} rolls,", GRAPHS, rolls
+
+
+def the_repair():
+    sheet = make("roll", N, 0.1, 1000)
+    D, T = distances(sheet.points), sheet.ways
+    detours = []  # how much longer than the true way, without any wrong edge
+    for k in (min(luck.KS), KS[-1]):
+        W = measure(D, k, "truth", *without_wrong(D, T, k)).W
+        detours.append(np.median(W[T > 20] / T[T > 20]))
+    assert detours[0] > 1.02 and detours[0] - 1 > 3 * (detours[1] - 1)
+    yield ("Few neighbours avoid wrong edges, but then the ways zigzag from point to point and get "
+           "too long.",)
+    yield "The repair can start from {} neighbours and take out what leaves the sheet.", KS[-1]
+    for noise in (x for x in repair_runs() if x <= LITTLE_NOISE):
+        assert np.median(errors("tool", [noise])) - np.median(errors("hand", [noise])) < 0.002
+    yield ("Up to a noise of {} the repaired maps are as good as if I had removed the wrong edges "
+           "by hand, knowing the truth.", LITTLE_NOISE)
+    strong = repair_runs()[0.5]
+    refused = [run for run in strong.values() if report.roles(run)["tool"]["answer"] == "no map"]
+    had = sum(any(report.is_candidate(r) and report.is_good(r["map_error"]) for r in run)
+              for run in refused)
+    yield ("At {} the program refuses {} of {} rolls, although one of its {} maps was good on {} "
+           "of them.", 0.5, len(refused), len(strong), GRAPHS, had)
+    assert all(report.roles(run)["tool"]["answer"] == "no map" for run in repair_runs()[1].values())
+    yield "At {} the layers blur, and it refuses every roll.", 1
+
+    both, plane, tool, cut = (ways(way) for way in ("mutual", "plane", "tool", "cut"))
+    assert all(both[x][0] >= 0.95 * both[x][2] for x in both if x <= LITTLE_NOISE)
+    assert tool[0.5][0] >= max(both[0.5][0], plane[0.5][0]) + 15
+    yield ("With little noise, asking both ends is nearly enough. With more noise the {} parts "
+           "together find clearly more maps than either alone.", WORDS[2])
+    share = {x: tool[x][0] / tool[x][2] - cut[x][0] / cut[x][2] for x in cut}
+    assert all(share[x] >= 0 for x in share) and share[0.5] > 0
+    assert sum(wrong for _, wrong, _ in cut.values()) > 0
+    assert not any(wrong for one in (both, plane, tool) for _, wrong, _ in one.values())
+    yield ("It is slower and finds fewer maps, and only here were some trusted and wrong.",)
+
+
+def trust():
+    runs = every_run("trust.csv")
+    keys = [{run[0][field] for run in runs} for field in ("shape", "n", "noise")]
+    yield ("{} shapes, {} to {} points, {} levels of noise, all with new random numbers.",
+           WORDS[len(keys[0])].capitalize(), min(keys[1]), max(keys[1]), WORDS[len(keys[2])])
+    right, wrong = trusted("trust.csv")
+    possible = sum(int(run[0]["right_maps"]) > 0 for run in runs)
+    bad = [row for row, answer in map(limits.decide, runs)
+           if answer != "no map" and not limits.is_right(row)]
+    yield ("one of its {} maps was right in {} runs, and it trusted a right one in {}. The {} "
+           "wrong ones all had {} points or fewer.",
+           GRAPHS, possible, right, wrong, max(row["n"] for row in bad))
+    tuned, new = ((trusted(file, 1.0), trusted(file)) for file in ("limits.csv", "trust.csv"))
+    yield ("One of my {} limits failed this test. On the data where I chose it, \"no edge with "
+           "more than {}% of all ways\" cut the wrong maps from {} to {}. On the new data they "
+           "went up from {} to {}, and {} right maps were lost.",
+           WORDS[2], percent(THREAD), tuned[0][1], tuned[1][1],
+           new[0][1], new[1][1], new[0][0] - new[1][0])
+    assert all(row["repair"] != "plain" for row in bad)
+    yield ("When a limit refuses one graph, the program takes another, and that one can be wrong.",)
+
+
+def shapes_and_methods():
+    surfaces = [name for name, _ in report.shape_runs(RESULTS) if name != "pictures"]
+    for name in surfaces:
+        for usual, chosen in shape(name):
+            assert chosen["way_error"] - usual["way_error"] <= report.SAME
+            assert chosen["answer"] == "no map" or not report.is_wrong_map(name, chosen)
+    yield ("No graph got worse, and no wrong map was trusted.",)
+    assert all(chosen["answer"] == "fits" for _, chosen in shape("s"))
+    yield ("The S-curve needs no repair,",)
+    window = shape("window")
+    yield ("It still got a good map {} of {} times.",
+           good(chosen["map_error"] for _, chosen in window), len(window))
+    house = SHAPES["pictures"](3, 0, np.random.RandomState(0))
+    pixels = house.points.shape[1]
+    yield ("The pictures have {} pixels each, so every picture is a point in a space of {} "
+           "dimensions. But only {} things differ between them:",
+           pixels, pixels, WORDS[house.hidden.shape[1]])
+    clean, noisy = ([chosen for _, chosen in shape("pictures", x)] for x in (0, 0.05))
+    refused = [row for row in noisy if row["answer"] == "no map"]
+    for rows in (clean, refused):  # "the map shows both", "can still be read"
+        assert median(rows, "r2_turn") > 0.9 and median(rows, "r2_tilt") > 0.9
+    yield ("With a little noise on every pixel the program refuses {} of {} maps, although both "
+           "angles can still be read from them.", len(refused), len(noisy))
+    maps = report.methods_by_noise(RESULTS)[luck.NOTEBOOK_NOISE]
+    best = {name: list(report.best_rows(maps[name]).values()) for name in ("t-SNE", "UMAP")}
+    assert all(median(rows, "trust") > 0.99 for rows in best.values())
+    yield ("But the distances on their maps are {}% and {}% off.",
+           *(percent(median(rows, "map_error")) for rows in best.values()))
+    assert "Trustworthiness@10 (↑) and Continuity@10 (↑)" in source(
+        "notebooks/original_notebook.ipynb")
+
+
+def size_and_digits():
+    little, strong = size.NOISES
+    here = [r for r in rows_of("size.csv") if r["graph"] == "chosen"]
+    assert {r["answer"] for r in here if r["noise"] == strong} == {"no map"}
+    by_size = {n: with_points(n) for n in size.SIZES}
+    enough = [median(by_size[n], "map_error") for n in size.SIZES[1:]]
+    assert 0 < enough[0] - enough[-1] < 0.005  # "only a little"
+    yield ("With noise {} the answer is \"no map\" for every roll, even with {} points.",
+           f"{strong:g}", f"{max(size.SIZES):,}")
+    few = by_size[min(size.SIZES)]
+    kept = [r for r in few if r["answer"] != "no map"]
+    yield ("With {} points the dots lie too far apart: the program refuses {} of {} rolls, and {} "
+           "of the {} maps that it trusts is wrong.", min(size.SIZES), len(few) - len(kept),
+           len(few), WORDS[len(kept) - good(r["map_error"] for r in kept)], len(kept))
+    seconds = [median(rows, "seconds") for rows in by_size.values()]
+    steps = [round(after / before) for before, after in zip(seconds, seconds[1:], strict=False)]
+    assert len(set(steps)) == 1
+    yield "Twice as many points take about {} times as long.", WORDS[steps[0]]
+    others, own = report.digits_rows(RESULTS)
+    samples = {r["seed"] for r in others + own}
+    assert {r["answer"] for r in others + own} == {"no map"}
+    pixels = digits.load_digits().data.shape[1]
+    yield ("The second data set of my notebook: {} handwritten digits, {} pixels each. For all {} "
+           "samples that I tried, the answer is \"no map can be trusted\".",
+           f"{digits.N:,}", pixels, len(samples))
+    flat, more = (median([r for r in others if r["dims"] == d], "misfit") for d in (2, digits.DIMS))
+    yield ("The misfit of the flat map is about {} times the limit, and with {} dimensions instead "
+           "of {} it is still {} times the limit.",
+           f"{round(flat / FITS, -1):.0f}", digits.DIMS, 2, round(more / FITS))
+    yield ("the distances between {} digits on such a map say little.", WORDS[2])
+
+
+def use_and_notebook():
+    python = re.search(r'requires-python = ">=([\d.]+)"', source("pyproject.toml"))[1]
+    yield "Python {} or newer.", python
+    sample = cli._file_parser().parse_args(["points.csv"]).sample
+    yield "From a long file it draws {} rows,", f"{sample:,}"
+    yield "The notebook compared {} methods on one roll", WORDS[len(methods.SETTINGS)]
+    _, own = report.luck_rows(RESULTS)
+    first_wrong = min(r["k"] for r in own if r["wrong"] > 0)
+    text = source("notebooks/original_notebook.ipynb")
+    says = int(re.search(r"from k = (\d+) upwards the graph contains short-circuit edges", text)[1])
+    assert report.NOTEBOOK_K < first_wrong <= says
+    others = neighbours(report.NOTEBOOK_K)
+    yield ("With {} neighbours its roll had no wrong edge, and the notebook says that they appear "
+           "from {} neighbours on. On {} of {} other rolls they are there at {}.",
+           report.NOTEBOOK_K, says, sum(r["wrong"] > 0 for r in others), len(others),
+           report.NOTEBOOK_K)
+    rolls, _ = report.luck_rows(RESULTS)
+    by = {f: good(r["map_error"] for r in report.chosen_k(rolls, f).values())
+          for f in ("misfit", "map_error")}
+    assert by["misfit"] == by["map_error"]
+    yield ("The misfit does the job without it: {} good maps of {} rolls, the same number as with "
+           "the truth.", by["misfit"], len(rolls))
+    yield "| The {} graphs, the choice, and when to trust a map |", GRAPHS
+
+
+def ending():
+    seconds = sum(entry["seconds"] for entry in SETUP.values())
+    # setup.json counts threads; this processor has two for each core.
+    yield ("To run the experiments again (about {} hours on my {}-core laptop):",
+           WORDS[round(seconds / 3600)], SETUP["repair"]["cores"] // 2)
+    yield ("{} right edges did not help against one wrong one.",
+           f"{round(median(with_added(1), 'edges'), -2):,.0f}")
+    noise = 0.1
+    offered = [min((r for r in run if r["repair"] == "plain"), key=lambda r: r["misfit"])
+               for run in repair_runs()[noise].values()]
+    yield ("My first comparison offered the usual method {} settings, all with too many "
+           "neighbours. It got {} good maps where {} settings give it {}.", WORDS[len(KS)],
+           good(r["map_error"] for r in offered), WORDS[len(luck.KS)],
+           good(errors("usual", [noise])))
+    yield ("One of my {} limits looked useful until I tried it on new data.", WORDS[2])
+    low, high = hole_of_window()
+    paper = (spiral_length(4.5 * np.pi) - spiral_length(1.5 * np.pi)) * 21
+    assert abs(np.prod(high - low) / paper - 1 / 9) < 1e-9
+    yield ("The window above is one ninth of the sheet.",)
+    runs = every_run("limits.csv")
+    points = {run[0]["n"] for run in runs}
+    yield ("The limits come from {} made-up shapes with {} to {} points.",
+           WORDS[len({run[0]["shape"] for run in runs})], min(points), max(points))
+    most = max(size.SIZES)
+    yield ("Time and memory grow fast: {} points take {} seconds.",
+           f"{most:,}", f"{median(with_points(most), 'seconds'):.0f}")
+    right, wrong = trusted("trust.csv")
+    yield "It happened {} times in {}.", wrong, right + wrong
+# fmt: on
+
+
+CLAIMS = (
+    opening,
+    how_it_works,
+    first_results,
+    the_repair,
+    trust,
+    shapes_and_methods,
+    size_and_digits,
+    use_and_notebook,
+    ending,
+)
+
+# Sentences with a number in them that no result could prove wrong: {sentence: reason}.
+UNCHECKED = {
+    "The program calculates 1 − r² between the two, the *misfit*. It is 0 when they agree": (
+        "the definition; test_maps.py checks it"
+    ),
+    "has been known since 2002": "the year of a paper in the references",
+    "half": "a word",
+}
+
+
+@cache
+def claimed(part):
+    """(sentence as written in the code, sentence with its numbers) for every claim of a part."""
+    return [(sentence, sentence.format(*values)) for sentence, *values in part()]
+
+
+@pytest.mark.parametrize("part", CLAIMS, ids=lambda part: part.__name__)
+def test_claims(part):
+    for template, sentence in claimed(part):
+        assert not re.search(r"\d", template.replace("{}", "")), (
+            f"a number not computed: {template}"
+        )
+        assert sentence in FOLDED
+
+
+def prose():
+    """The README's own words: no result or code blocks, code, links, citations or references."""
+    text = re.sub(r"<!-- results:.*?<!-- /results -->", " ", README, flags=re.DOTALL)
+    text = re.sub(r"```.*?```", " ", text, flags=re.DOTALL)
+    text = re.sub(r"^## References$.*?(?=^The digits are)", " ", text, flags=re.DOTALL | re.M)
+    text = re.sub(r"`[^`]*`", lambda code: re.sub(r"\d", " ", code[0]), text)
+    text = re.sub(r"!?\[[^\]]*\]\([^)]*\)", " ", text)
+    text = re.sub(r"\((?:[A-Z][^()]*\s)?\d{4}\)", " ", text)
+    text = re.sub(r"^\d\. ", "", text, flags=re.MULTILINE)  # the numbers of a list
+    return " ".join(text.split())
+
+
+def test_every_number_in_the_text_is_claimed():
+    """ "One" is mostly a plain word in this README, so it does not count as a number here."""
+    text = prose()
+    sentences = [sentence for part in CLAIMS for _, sentence in claimed(part)] + list(UNCHECKED)
+    sentences = [" ".join(re.sub(r"`[^`]*`", "", s).split()) for s in sentences]
+    spans = [m.span() for s in sentences for m in re.finditer(re.escape(s), text)]
+    words = "|".join([*WORDS[2:], "half", "quarter", "third", "ninth", "twice"])
+    loose = [
+        text[max(m.start() - 60, 0) : m.end() + 30]
+        for m in re.finditer(rf"\d(?:[\d,.]*\d)?|\b(?:{words})\b", text, re.IGNORECASE)
+        if not any(a <= m.start() and m.end() <= b for a, b in spans)
+    ]
+    assert not loose
+
+
+def test_tables_and_summary_are_what_the_csv_files_give():
+    assert report.main(["--check"]) == 0
+
+
+def masked(text):
+    """The sample output without what another machine may round differently."""
+    return re.sub(r"\d+(?:[.,]\d+)*", "N", text)
+
+
+def test_the_sample_output(capsys):
+    shown = re.search(r"demo roll --seed 1` prints:\n\n```\n(.*?)```", README, re.DOTALL)[1]
+    assert cli.main(["demo", "roll", "--seed", "1"]) == 0
+    printed = capsys.readouterr().out
+    here = (platform.system(), np.__version__, platform.processor())
+    if here == tuple(SETUP["repair"][key] for key in ("system", "numpy", "processor")):
+        assert printed == shown
+    else:
+        assert masked(printed) == masked(shown)
+
+
+def test_the_commands_exist():
+    blocks = re.findall(r"```bash\n(.*?)```", README, re.DOTALL)
+    lines = [line for block in blocks for line in block.splitlines() if line.strip()]
+    assert len(lines) > 6
+    for line in lines:
+        command, _, comment = line.partition("#")
+        words = shlex.split(command)
+        if words[0] == "unroll":
+            demo = words[1] == "demo"
+            parser = cli._demo_parser() if demo else cli._file_parser()
+            parser.parse_args(words[2:] if demo else words[1:])
+            named = set(re.findall(r"\w+", comment.replace("or ", "")))
+            assert not demo or {words[2], *named} == set(SHAPES)
+        elif words[0] == "python":
+            code = source(words[1])
+            for option in re.findall(r"--[\w-]+", command + comment):
+                assert f'"{option}"' in code, option
+        elif words[0] == "node":
+            assert words[1] == "--test" and all((ROOT / file).is_file() for file in words[2:])
+        else:
+            installs = (["pip", "install", "-e", name] for name in (".", ".[dev,experiments]"))
+            assert words == ["pytest"] or words in installs, line
+    options = re.findall(r"`(--\w+)", README.split("## Use it on your own data")[1])
+    assert set(options) <= set(cli._file_parser()._option_string_actions)
+
+
+def test_the_table_of_files_names_every_module():
+    part = README.split("## Files")[1].split("```")[0]
+    named = re.findall(r"^\| `(\w+)\.py` \|", part, re.MULTILINE)
+    modules = {path.stem for path in (ROOT / "src" / "unroll").glob("*.py")}
+    assert sorted(named) == sorted(modules - {"__init__", "__main__"})
+
+
+def test_links_and_images():
+    links = re.findall(r"(!?)\[([^\]]*)\]\(([^)]*)\)", README)
+    assert len(links) > 8
+    for image, alt, target in links:
+        if not target.startswith("https://"):
+            assert (ROOT / target).exists(), target
+        assert alt.strip() or not image, target
+
+
+def test_the_page_loads_nothing_from_the_internet():
+    for name in ("index.html", "page.js", "unroll.js", "style.css"):
+        code = re.sub(r"<a\s[^>]*>", "", source(f"web/{name}"))
+        code = code.replace('"http://www.w3.org/2000/svg"', "")  # a name, not an address to load
+        assert not re.search(r"""https?:|["'(]//\w|@import|\bfetch\(|XMLHttpRequest""", code), name
