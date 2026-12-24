@@ -87,6 +87,12 @@ test("a flat sheet comes back exactly, and the map error ignores scale", () => {
   assert.ok(L.mapError(squeezed, shape.truth, 100) > 0.05);
 });
 
+test("distances that are all equal have the largest misfit, as in Python", () => {
+  const corners = Float64Array.from([0, 0, 1, 0, 0.5, Math.sqrt(3) / 2]);
+  const W = Float64Array.from([0, 1, 1, 1, 0, 1, 1, 1, 0]);
+  assert.equal(L.misfit(W, corners, 3), 1);
+});
+
 test("traffic is the share of pairs whose way uses the edge (slow count)", () => {
   const n = 60;
   const { points } = L.makeShape("roll", n, 0.3, 2);

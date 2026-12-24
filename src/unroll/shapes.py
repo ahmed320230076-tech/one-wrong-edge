@@ -113,9 +113,8 @@ def ways_around(flat, low, high):
         length = np.linalg.norm(p - q, axis=-1)
         return np.where(_crosses(p, q, low, high), np.inf, length)
 
-    # A shortest way is straight, or it bends only at corners of the hole.
+    # A shortest way is straight, or it bends at one corner of the hole or at both ends of a side.
     between = straight(corners[:, None], corners[None])  # (4, 4): along the sides
-    between = np.min(between[:, :, None] + between[None], axis=1)  # the far corner: two sides
     to_corner = straight(flat[:, None], corners[None])  # (n, 4): only corners in sight
     to_last_corner = np.min(to_corner[:, :, None] + between[None], axis=1)  # (n, 4)
     bent = np.min([to_last_corner[:, c, None] + to_corner[:, c] for c in range(4)], axis=0)

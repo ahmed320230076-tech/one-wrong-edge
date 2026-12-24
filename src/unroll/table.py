@@ -1,6 +1,7 @@
 """Reading the data and writing the map, both as CSV files."""
 
 import csv
+from pathlib import Path
 
 import numpy as np
 
@@ -12,11 +13,12 @@ class Problem(Exception):
 
 
 def _column_names(header):
-    if len(header) == 1 and ";" in header[0]:
-        raise Problem(
-            "the columns are separated by semicolons; save the file with commas between "
-            "columns and points in numbers"
-        )
+    for mark, name in ((";", "semicolons"), ("\t", "tabs")):
+        if len(header) == 1 and mark in header[0]:
+            raise Problem(
+                f"the columns are separated by {name}; save the file with commas between "
+                "columns and points in numbers"
+            )
     names = [name.strip() for name in header]
     if all(_number(name) is not None for name in names):
         raise Problem("the first line must hold the column names, not numbers")
@@ -55,7 +57,8 @@ def _rows(reader, names, numeric, color):
             continue
         line = reader.line_num  # the real line, also after empty lines
         if len(row) != len(names):
-            raise Problem(f"line {line}: columns expected: {len(names)}, found: {len(row)}")
+            hint = " (1,5 counts as two: write 1.5)" if len(row) > len(names) else ""
+            raise Problem(f"line {line}: columns expected: {len(names)}, found: {len(row)}{hint}")
         for name, text in zip(names, row):
             if not text.strip() and (name == color or name in numeric):
                 raise Problem(f"line {line}, column '{name}': a value is missing")
@@ -68,6 +71,8 @@ def _rows(reader, names, numeric, color):
 
 def read_csv(path, color=None, ignore=()):
     """The numbers of a CSV file: (column names, X, color values or None, line numbers)."""
+    if Path(path).is_dir():
+        raise Problem(f"'{path}' is a folder, not a file")
     try:
         with open(path, newline="", encoding="utf-8-sig") as file:  # -sig drops the mark
             reader = csv.reader(file)

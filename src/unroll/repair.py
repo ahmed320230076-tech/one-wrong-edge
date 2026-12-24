@@ -89,7 +89,10 @@ def _graph_of(n, i, j):
 def plane_check(X, D, edges, limit, dims=2, rounds=3, first=8):
     """Keep the edges that leave the local plane by at most `limit` degrees at both ends.
 
-    Returns the graph and the edges it lost, as pairs (m, 2), the least steep first.
+    The plane of a point is spanned by the directions (not the lengths) of its edges: at first of
+    those among its `first` nearest, then of the edges kept in the round before. Every round tests
+    all edges again. Returns the graph and the edges it lost, as pairs (m, 2), the least steep
+    first.
     """
     i, j = np.nonzero(np.triu(edges))
     # The first planes come from the nearest edges only: they are the least often wrong.

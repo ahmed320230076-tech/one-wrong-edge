@@ -33,6 +33,20 @@ def test_same_map_as_isomap_of_scikit_learn(data, made):
     assert np.allclose(M, theirs * signs, atol=1e-6)
 
 
+def test_points_that_are_all_equally_far_apart():
+    # The fast search for the largest eigenvalues can find none here.
+    D = distances(np.eye(40))
+    W = ways(D, plain(D, 12))
+    M = maps.flat_map(W)
+    assert M.shape == (40, 2) and np.isfinite(M).all()
+    assert maps.misfit(W, M) > 0.5
+
+
+def test_a_map_without_distances_does_not_fit():
+    D = distances(np.random.default_rng(0).uniform(size=(20, 2)))
+    assert maps.misfit(D, np.zeros((20, 2))) == 1
+
+
 def test_sign_of_each_column_is_fixed(made):
     M = made[2]
     assert np.all(M[np.abs(M).argmax(axis=0), [0, 1]] > 0)

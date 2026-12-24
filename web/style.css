@@ -99,7 +99,9 @@ canvas { display: block; width: 100%; height: 280px; }
 
 summary { min-height: 44px; padding: 10px 0; cursor: pointer; font-weight: 600; }
 
-table { width: 100%; margin: 4px 0 8px; border-collapse: collapse; table-layout: fixed; font-size: 0.8125rem;
+/* With very large letters the numbers need more room than a phone has: then the table scrolls, not the page. */
+#table-box { overflow-x: auto; }
+table { width: 100%; min-width: 22em; margin: 4px 0 8px; border-collapse: collapse; table-layout: fixed; font-size: 0.8125rem;
   font-variant-numeric: tabular-nums; }
 th, td { padding: 4px 6px; border-bottom: 1px solid var(--grid); text-align: right; }
 th:first-child { width: 40%; padding-left: 0; text-align: left; }

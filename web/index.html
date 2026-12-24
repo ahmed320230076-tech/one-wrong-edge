@@ -82,8 +82,8 @@ map from these edges alone. One edge that jumps across a gap is enough to ruin i
   <h2>How it works</h2>
   <p>The program joins each point to its nearest neighbours and takes the shortest way along these edges between every two points.
   It draws a flat map whose distances are as close to these ways as it can (a method called Isomap).
-  If the ways and the map disagree, either some edges are wrong or no flat map exists. Repair tries other graphs and takes the one
-  whose ways and map agree best.</p>
+  If the ways and the map disagree, either some edges are wrong or no flat map exists. Repair tries other graphs. Of those whose
+  map can be trusted it takes the one whose ways and map agree best.</p>
   <details>
     <summary>Read more: the misfit</summary>
     <p>misfit = 1 &minus; r&sup2;</p>

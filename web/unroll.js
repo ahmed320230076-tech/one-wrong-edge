@@ -497,7 +497,7 @@
       }
     }
     const r = (sxy - (sx * sy) / m) / Math.sqrt((sxx - (sx * sx) / m) * (syy - (sy * sy) / m));
-    return 1 - r * r;
+    return Number.isFinite(r) ? 1 - r * r : 1; // all distances equal: there is nothing to compare
   }
 
   /* The notebook's unfolding error: scale the map as well as possible, then compare with the truth. */

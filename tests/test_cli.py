@@ -9,6 +9,7 @@ import pytest
 from scipy.spatial.distance import pdist
 
 from unroll.cli import main
+from unroll.repair import unroll
 from unroll.shapes import SHAPES, roll
 from unroll.table import read_csv
 
@@ -41,6 +42,7 @@ GOOD = "".join(f"{i},{i * i % 17}\n" for i in range(40))
         ("\n\n", "the file is empty"),
         ("1,2\n" + GOOD, "column names, not numbers"),
         ("a;b\n1,5;2\n", "semicolons"),
+        ("a\tb\n1.5\t2\n", "tabs"),
         ("a,a\n" + GOOD, "two columns are called 'a'"),
         (",b\n" + GOOD, "column 1 has no name: delete it if it only counts the rows"),
         ("a,b,\n" + GOOD, "every line ends with a comma"),
@@ -48,10 +50,12 @@ GOOD = "".join(f"{i},{i * i % 17}\n" for i in range(40))
         ("a,b\n\n\n1,x\n", "line 4, column 'b': 'x' is not a number"),
         ("a,b\n1,nan\n", "'nan' cannot be used"),
         ("a,b\n-inf,1\n", "'-inf' cannot be used"),
-        ("a,b\n1,2,3\n", "line 2: columns expected: 2, found: 3"),
+        ("a,b\n1,5,2,5\n", "line 2: columns expected: 2, found: 4 (1,5 counts as two"),
+        ("a,b,c\n1,2\n", "line 2: columns expected: 3, found: 2\n"),
         ("a,b\n1,2\n", "at least 30 rows"),
         ("a,b\n" + "1,2\n" * 40, "all points are equal"),
         ("a\n" + "".join(f"{i}e-200\n" for i in range(40)), "too close to measure"),
+        ("a\n" + "".join(f"{i}e-150\n" for i in range(40)), "too close to measure"),
     ],
 )
 def test_bad_files(tmp_path, capsys, text, part):
@@ -72,6 +76,7 @@ def test_byte_order_mark_is_no_problem(tmp_path):
 def test_bad_arguments(tmp_path, capsys):
     data = write_csv(tmp_path / "data.csv", "a,b", square())
     assert "there is no file" in refused(capsys, tmp_path / "nothing.csv")
+    assert "is a folder, not a file" in refused(capsys, tmp_path)
     assert "there is no column 'c'" in refused(capsys, data, "--color", "c")
     assert "there is no column 'c'" in refused(capsys, data, "--ignore", "c")
     assert "no column is left" in refused(capsys, data, "--ignore", "a", "--ignore", "b")
@@ -82,6 +87,7 @@ def test_bad_arguments(tmp_path, capsys):
     assert "see --help" in refused(capsys, data, "--dims", "two")
     assert "--points" in refused(capsys, "demo", "roll", "--points", 10)
     assert "--noise" in refused(capsys, "demo", "roll", "--noise", -1)
+    assert "below 1,000,000" in refused(capsys, "demo", "roll", "--noise", "1e6")
     assert "--seed" in refused(capsys, "demo", "roll", "--seed", -1)
 
 
@@ -150,6 +156,12 @@ def test_hint_to_scale(tmp_path, capsys):
     assert "--scale" in capsys.readouterr().out
     assert main([data, "--scale"]) == 0
     assert "--scale" not in capsys.readouterr().out
+    # The hint comes when the largest spread is more than ten times the smallest.
+    a, b = (column / column.std() for column in np.array(square()).T)
+    for factor, hint in ((9.9, False), (10.1, True)):
+        near = write_csv(tmp_path / "near.csv", "a,b", zip(a, factor * b))
+        assert main([near]) == 0
+        assert ("--scale" in capsys.readouterr().out) == hint
     # A constant column has nothing to scale, although its computed spread is not quite 0.
     data = write_csv(tmp_path / "constant.csv", "a,b,c", [[a, b, 0.1] for a, b in square(60)])
     assert main([data]) == 0
@@ -164,6 +176,38 @@ def test_scale_makes_the_units_not_matter(tmp_path):
         return np.loadtxt(out, delimiter=",", skiprows=1)
 
     assert np.allclose(mapped("one", 1), mapped("hundred", 100), atol=1e-4)
+
+
+def test_scaling_a_column_of_tiny_numbers(tmp_path, capsys):
+    rows = [[a, b, f"{i}e-200"] for i, (a, b) in enumerate(square())]
+    assert main([write_csv(tmp_path / "tiny.csv", "a,b,c", rows), "--scale"]) == 0
+    assert "misfit" in capsys.readouterr().out
+
+
+def test_the_written_map_is_exact(tmp_path):
+    points, out = square(), tmp_path / "map.csv"
+    assert main([write_csv(tmp_path / "data.csv", "a,b", points), "--out", str(out)]) == 0
+    written = np.loadtxt(out, delimiter=",", skiprows=1)[:, :2]
+    assert np.allclose(written, unroll(np.array(points)).chosen.map, rtol=0, atol=1e-5)
+
+
+def test_a_picture_of_more_than_two_dimensions_says_so(tmp_path, capsys):
+    points = np.random.default_rng(0).uniform(size=(40, 3)).round(4).tolist()
+    data, picture = write_csv(tmp_path / "data.csv", "a,b,c", points), tmp_path / "map.png"
+    assert main([data, "--dims", "3", "--picture", str(picture)]) == 0
+    assert "the picture shows 2 of the 3 dimensions" in capsys.readouterr().out
+    assert main([data, "--dims", "2", "--picture", str(picture)]) == 0
+    assert "the picture shows" not in capsys.readouterr().out
+
+
+def test_a_long_thin_strip(tmp_path, capsys):
+    # Its map is right, but one edge carries many of the ways: the program refuses and says why.
+    strip = np.random.default_rng(0).uniform(size=(300, 2)) * [400, 5]
+    data = write_csv(tmp_path / "strip.csv", "a,b", strip.round(4).tolist())
+    assert main([data]) == 0
+    text = capsys.readouterr().out
+    assert "Do not rely on this one" in text and "a long, thin strip" in text
+    assert "or there are too few points" not in text
 
 
 def test_repair_in_words(tmp_path, capsys):

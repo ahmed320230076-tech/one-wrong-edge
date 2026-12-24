@@ -89,7 +89,9 @@ def _sample(n, size, seed):
 
 def _prepare(X, scale):
     """Scale the columns if asked; point out when that might be wanted."""
-    varies = np.ptp(X, axis=0) > 0
+    # The computed spread of a constant column may be a little above 0, and that of a column of
+    # tiny numbers may be 0. Both count as constant.
+    varies = (np.ptp(X, axis=0) > 0) & (X.std(axis=0) > 0)
     spread = np.where(varies, X.std(axis=0), 1)
     if scale:
         return X / spread
@@ -102,7 +104,7 @@ def _prepare(X, scale):
 
 
 def _unroll(X, dims=2):
-    if not distances(X).any():
+    if distances(X).max() < 1e-100:  # their squares are 0 for the computer
         raise Problem("all points are equal (or too close to measure), there is nothing to map")
     if len(X) >= SLOW:
         print("Comparing 15 graphs. With this many points it takes a while.", flush=True)
@@ -134,6 +136,10 @@ def _run_file(args):
     if args.out:
         _write(save_csv, args.out, M, lines, args.color, color)
     if args.picture:
+        if args.dims > 2:
+            print(
+                f"Note: the picture shows 2 of the {args.dims} dimensions: distances look shorter."
+            )
         _write(save_picture, args.picture, M, color, args.color)
 
 
@@ -144,7 +150,7 @@ def _run_demo(args):
     if noise is None:
         noise = 0.0 if args.shape == "pictures" else 0.1
     if not 0 <= noise < 1e6:
-        raise Problem("--noise must be 0 or more")
+        raise Problem("--noise must be 0 or more, and below 1,000,000")
     if not 0 <= args.seed < 2**32:
         raise Problem("--seed must be from 0 to 4294967295")
     _check_targets(None, None, args.picture)

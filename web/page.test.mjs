@@ -294,6 +294,9 @@ describe("the page in a browser", { skip: browser ? false : missing, timeout: 12
     await click("#again");
     assert.equal(await run("location.hash"), "#seed=2&k=8&shape=roll&noise=0.05");
     assert.equal(await text("lamp"), lampText(first));
+    await go("#seed=1000000");
+    await click("#new"); // the address takes no larger seed, so it begins again
+    await until(`location.hash.startsWith("#seed=1&")`);
     for (const [address, shape, k, noise] of [
       ["#seed=-1&k=99&shape=cube&noise=", "roll", "8", "0.05"],
       ["#seed=x&k=%20&shape=__proto__&noise=1.5", "roll", "8", "0.05"],
@@ -385,6 +388,19 @@ describe("the page in a browser", { skip: browser ? false : missing, timeout: 12
     assert.deepEqual(low, []);
     const inside = await run(`[...document.querySelectorAll("canvas, table")].every((e) => e.getBoundingClientRect().right <= 375)`);
     assert.ok(inside);
+  });
+
+  test("a small phone with very large letters: the numbers in the table stay apart", async () => {
+    await view(320, { height: 640, motion: "reduce" });
+    await go("#seed=5");
+    await run(`document.documentElement.style.fontSize = "24px"; document.body.style.fontFamily = "Verdana, sans-serif"`);
+    await click("#repair");
+    await ended();
+    assert.equal(await filled(), 15);
+    assert.ok((await run("document.documentElement.scrollWidth")) <= 320, "the page scrolls sideways");
+    const tight = await run(`[...document.querySelectorAll("#tried td")]
+      .filter((cell) => cell.scrollWidth > cell.clientWidth).map((cell) => cell.textContent)`);
+    assert.deepEqual(tight, []);
   });
 
   test("dark mode has its own colours, also in the canvas", async () => {

@@ -14,7 +14,9 @@ def flat_map(W, dims=2):
     squared = W**2
     B = -0.5 * (squared - squared.mean(axis=0) - squared.mean(axis=1)[:, None] + squared.mean())
     values, vectors = eigh(B, subset_by_index=(n - dims, n - 1))  # only the largest ones
-    values, vectors = values[::-1], vectors[:, ::-1]
+    if len(values) < dims:  # it can come back empty when many values are equal: take them all
+        values, vectors = eigh(B)
+    values, vectors = values[::-1][:dims], vectors[:, ::-1][:, :dims]
     M = vectors * np.sqrt(np.maximum(values, 0))
     # An eigenvector has no natural sign. Fix it, so that the same data give the same map.
     largest = M[np.argmax(np.abs(M), axis=0), np.arange(dims)]
@@ -26,7 +28,10 @@ def misfit(W, M):
 
     Tenenbaum and others call this the residual variance.
     """
-    r = np.corrcoef(squareform(W, checks=False), pdist(M))[0, 1]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        r = np.corrcoef(squareform(W, checks=False), pdist(M))[0, 1]
+    if not np.isfinite(r):  # all distances are equal, so there is nothing to compare
+        return 1.0
     return max(0.0, float(1 - r**2))
 
 

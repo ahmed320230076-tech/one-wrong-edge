@@ -143,6 +143,19 @@ def test_planes_are_computed_again():
 
     assert wrong_left() < wrong_left(rounds=1)
 
+    # Three rounds: a slow version that goes round by round.
+    present = usual & nearest(np.where(usual, D, np.inf), 8)
+    present |= present.T
+    i, j = np.nonzero(np.triu(usual))
+    after = []
+    for _ in range(3):
+        keep = repair.steepness(shape.points, present, i, j) <= np.sin(np.radians(30))
+        present = np.zeros_like(usual)
+        present[i[keep], j[keep]] = present[j[keep], i[keep]] = True
+        after.append(present)
+    assert np.array_equal(repair.plane_check(shape.points, D, usual, 30)[0], after[2])
+    assert not np.array_equal(after[1], after[2])
+
 
 def test_the_first_planes_come_from_the_nearest_edges():
     shape = roll(300, 0.3, np.random.RandomState(1))

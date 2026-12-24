@@ -11,6 +11,7 @@
   const SPIN = 0.00025; // radians per millisecond
   const MOVE = 1500; // milliseconds from one map to the next
   const SHADES = 12;
+  const LAST_SEED = 1e6; // the address takes seeds from 1 to this one
   const WHERE = {
     roll: "a rolled-up sheet",
     s: "a sheet bent like an S",
@@ -384,7 +385,7 @@
       return value >= low && value <= high ? value : START[key];
     };
     return {
-      seed: number("seed", 1, 1e6),
+      seed: number("seed", 1, LAST_SEED),
       k: number("k", 5, L.MOST_NEIGHBOURS),
       shape: Object.hasOwn(L.SHAPES, given.get("shape")) ? given.get("shape") : START.shape,
       noise: number("noise", 0, 1, 20),
@@ -444,7 +445,7 @@
     $("shape").addEventListener("change", () => set("shape", $("shape").value));
     $("k").addEventListener("input", () => set("k", Number($("k").value)));
     $("noise").addEventListener("input", () => set("noise", Number($("noise").value)));
-    $("new").addEventListener("click", () => set("seed", settings.seed + 1));
+    $("new").addEventListener("click", () => set("seed", (settings.seed % LAST_SEED) + 1));
     $("add").addEventListener("click", addWrongEdge);
     $("repair").addEventListener("click", startRepair);
     $("again").addEventListener("click", () => {

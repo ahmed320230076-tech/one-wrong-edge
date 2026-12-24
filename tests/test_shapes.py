@@ -54,6 +54,19 @@ def test_way_around_a_rectangle_by_hand():
     assert ways[0, 2] == pytest.approx(1.5)  # nothing in the way
 
 
+def test_no_way_around_needs_three_corners():
+    rng = np.random.default_rng(0)
+    low, high = np.array([1.0, 1.0]), np.array([4.0, 2.0])
+    flat = rng.uniform((0, 0), (5, 3), size=(400, 2))
+    flat = flat[~np.all((flat > low) & (flat < high), axis=1)]
+    ways = ways_around(flat, low, high)
+    corners = np.array([low, [4, 1], high, [1, 2]])
+    # A way over more corners is the sum of two ways that meet at one of them.
+    to = ways_around(np.concatenate([corners, flat]), low, high)[:4, 4:]
+    over = np.min([to[c][:, None] + to[c][None] for c in range(4)], axis=0)
+    assert np.all(over >= ways - 1e-9)
+
+
 def _visible(p, q):
     """Slow check: no point of the line p-q lies inside the square from 1 to 2."""
     dots = p + np.linspace(0, 1, 801)[:, None] * (q - p)

@@ -7,10 +7,10 @@ import pytest
 from unroll.graph import distances, plain, traffic, ways
 from unroll.maps import flat_map, map_error, misfit, way_error
 from unroll.repair import Candidate, Result
-from unroll.report import save_picture, summary, truth_line
+from unroll.report import TESTED, _most_frequent, _numbers, save_picture, summary, truth_line
 from unroll.shapes import Shape, roll
 
-X = roll(60, 0.1, np.random.RandomState(0)).points
+X = roll(100, 0.1, np.random.RandomState(0)).points
 D = distances(X)
 
 
@@ -59,6 +59,21 @@ def test_what_was_removed():
     assert "within 30 degrees" in text
 
 
+def test_a_usual_map_that_only_hangs_on_one_edge():
+    # It did fit, so nobody may say that the removed edges were short cuts.
+    hangs = candidate(12, "plain", plain(D, 12), 0.002, busiest=0.45)
+    text = "\n".join(summary(X, result(before=hangs, usual=hangs)))
+    assert "The usual map with 12 neighbours hangs on one edge: it carries 45% of all ways." in text
+    assert "Without 2 of the edges the map still fits, and none carries more than 10%." in text
+    assert "short cuts" not in text and "You can trust the distances" in text
+
+
+def test_too_few_points_to_be_sure():
+    few = summary(X[: TESTED - 1], result("fits", USUAL, USUAL))
+    assert "You can trust" not in "\n".join(few) and few[-1].startswith("or more. With 99 it is")
+    assert "You can trust" in summary(X[:TESTED], result("fits", USUAL, USUAL))[-1]
+
+
 def test_nothing_to_repair():
     good = candidate(8, "plain", plain(D, 8), 0.004)
     lines = summary(X, result("fits", good, good, good))
@@ -82,12 +97,15 @@ def test_no_map_can_be_trusted_and_why(value, links, busiest, words):
     assert "No map with 2 dimensions can be trusted" in text and "You can trust" not in text
     assert "8, 12, 20 neighbours" in text
     assert text.count("\n- ") == len(words) and all(w in text for w in words)
+    # A map that fits and has one busy edge can be right: a strip or a line looks like that.
+    assert ("a long, thin strip" in text) == (value <= 0.006 and not links)
+    assert ("too few points or too much noise" in text) == (value > 0.006 or links > 0)
     for dims, line in enumerate(lines[-5:], start=1):  # other dimensions of the shown graph
         assert line.split() == [str(dims), f"{misfit(shown.W, flat_map(shown.W, dims)):.4f}"]
 
 
 def test_the_truth_names_both_maps():
-    truth = roll(60, 0.1, np.random.RandomState(0))
+    truth = roll(100, 0.1, np.random.RandomState(0))
     errors = [map_error(c.map, truth.flat) for c in (USUAL, REPAIRED)]
     expected = f"usual map {errors[0]:.3f}, repaired {errors[1]:.3f}."
     assert truth_line(result(), truth) == f"Map error against the truth: {expected}"
@@ -107,6 +125,28 @@ def test_distances_in_the_picture_look_like_distances(tmp_path):
     down, right = np.nonzero(dots)
     size = 6  # a dot is about 5 pixels wide
     assert (np.ptp(right) - size) / (np.ptp(down) - size) == pytest.approx(4, rel=0.05)
+
+
+def test_the_most_frequent_names_get_a_colour():
+    names = np.array([name for i, name in enumerate("ihgfedcba") for _ in range(i + 1)])
+    assert list(_most_frequent(names)) == list("abcdefgh")  # "i" is there only once
+
+
+def test_a_column_of_numbers_with_gaps():
+    values = _numbers(["1", "2.5", "NA", "nan", "-3", "4", "inf", "1.7e308", "6"])
+    assert np.array_equal(values, [1, 2.5, np.nan, np.nan, -3, 4, *[np.nan] * 2, 6], equal_nan=True)
+    assert _numbers(["1", "north", "south", "2"]) is None  # half of them words
+
+
+def test_points_without_a_number_are_grey(tmp_path):
+    corners = np.array([[0, 0], [8, 0], [0, 2], [8, 2]], dtype=float)
+
+    def grey(name, color):
+        save_picture(tmp_path / name, corners, color, "c")
+        pixels = matplotlib.image.imread(tmp_path / name)[:, :, :3]
+        return np.all(np.abs(pixels - 0xBB / 255) < 0.02, axis=2).sum()
+
+    assert grey("gap.png", ["1", "NA", "3", "4"]) > grey("all.png", ["1", "2", "3", "4"]) + 20
 
 
 def test_a_dollar_sign_is_no_formula(tmp_path):
