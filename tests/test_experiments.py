@@ -574,3 +574,19 @@ def test_size_rows():
     assert {row["answer"] for row in rows} == {result.answer}
     assert rows[0]["seconds"] > 0 and {row["n"] for row in rows} == {500}
     assert len(size.jobs(False)) == 4 * 2 * 20 - 2 * 10
+
+
+def test_workers_start_fresh_on_every_system(monkeypatch):
+    """A copy of a process that has used threads can hang (it did, on Linux with Python 3.13)."""
+    asked = []
+
+    class Context:
+        def Pool(self, processes, initializer):
+            asked.append((processes, initializer))
+            return "the workers"
+
+    monkeypatch.setattr(
+        run.multiprocessing, "get_context", lambda way: asked.append(way) or Context()
+    )
+    assert run.start_workers(3) == "the workers"
+    assert asked == ["spawn", (3, run.ignore_ctrl_c)]

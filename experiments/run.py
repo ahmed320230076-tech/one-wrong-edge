@@ -66,6 +66,16 @@ def ignore_ctrl_c():
     signal.signal(signal.SIGINT, signal.SIG_IGN)
 
 
+def start_workers(processes):
+    """New worker processes, each started fresh ("spawn"), as Windows always does it.
+
+    Up to Python 3.13, Linux copies the running process instead. If that process has used several
+    threads before, the copy can wait for ever.
+    """
+    context = multiprocessing.get_context("spawn")
+    return context.Pool(processes, initializer=ignore_ctrl_c)
+
+
 def finished(jobs, pool):
     """Yield (number, result) of each job as it finishes."""
     if pool is None:  # here, in this process
@@ -185,7 +195,7 @@ def main(argv=None):
                 pool.terminate()
                 pool = None
             elif processes > 1 and pool is None:
-                pool = multiprocessing.Pool(processes, initializer=ignore_ctrl_c)
+                pool = start_workers(processes)
             start = time.perf_counter()
             tables = run_experiment(name, args.quick, pool)
             write_files(args.out, name, tables)

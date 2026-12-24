@@ -13,6 +13,7 @@ jobs:
           - { os: ubuntu-latest, python: "3.14" }
           - { os: windows-latest, python: "3.13" }
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     env:
       # The matrices are small: one BLAS thread is faster than several.
       OPENBLAS_NUM_THREADS: "1"
@@ -28,6 +29,7 @@ jobs:
 
   web:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       OPENBLAS_NUM_THREADS: "1"
     steps:
