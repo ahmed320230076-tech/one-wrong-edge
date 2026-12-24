@@ -24,6 +24,7 @@ from PIL import Image
 PROJECT = Path(__file__).resolve().parent.parent
 sys.path.append(str(PROJECT / "src"))  # the experiment modules import the package
 
+import simple  # noqa: E402
 from common import make, measure  # noqa: E402
 from report import (  # noqa: E402
     GOOD,
@@ -56,6 +57,7 @@ ALONG_SHEET = LinearSegmentedColormap.from_list("along the sheet", ["#b7d3f6", D
 LINES = {
     "notebook": (MUTED, (0, (1.5, 1.5)), 2),
     "usual": ("#f47230", "-", 2.5),
+    "both": ("#1baf7a", (0, (6, 1.5, 1.5, 1.5)), 2.5),
     "tool": (BLUE, "-", 2.5),
     "hand": ("#999999", (0, (4, 3)), 2),
 }
@@ -122,7 +124,7 @@ def label(axes, x, y, text, right=0, up=0, **options):
 
 
 def story_runs(folder):
-    """Test rolls with a good repair whose usual map is bad, even with the best of ten settings.
+    """Test rolls with a good repair whose usual map is bad, even with the best of many settings.
 
     Yields (noise, seed, neighbours of the usual map). Noisy rolls come first: a roll without noise
     is not what data looks like.
@@ -136,7 +138,7 @@ def story_runs(folder):
                 and not is_good(found["usual"]["map_error"])
                 and is_good(found["tool"]["map_error"])
             ):
-                yield noise, seed, found["usual"]["k"]
+                yield noise, seed, found["usual"]["setting"]
 
 
 def worst_wrong_edge(D, T, edges):
@@ -162,7 +164,7 @@ def story_data(folder):
         if result.answer != "repaired" or is_good(before) or not is_good(after):
             raise ReportError(
                 f"story.png: seed {seed}, noise {noise:g} does not give what the CSV files say. "
-                "Make them again with: python experiments/run.py --only luck,repair"
+                "Make them again with: python experiments/run.py --only repair,simple"
             )
         edge = worst_wrong_edge(D, shape.ways, usual.edges)
         if edge is not None:
@@ -241,7 +243,7 @@ def story_figure(folder):
         f"The red edge joins two layers. {data['edge'][2]:.0%} of all shortest ways use it. "
         "Colour: place along the sheet.",
         f"Test roll {data['seed']}, noise {data['noise']:g}, {n} points. Usual graph: {usual.k} "
-        "neighbours, the best of ten settings for this roll.",
+        f"neighbours, the best of {len(simple.KS)} settings for this roll.",
         "Maps with the long side upright, both at the same scale.",
     )
     for y, note in zip((414, 434, 454), notes):
@@ -280,13 +282,9 @@ def one_edge_figure(folder):
     axes.set_xlabel("wrong edges added to a graph without any")
     axes.set_ylabel("map error")
     axes.grid(axis="y")
-    fewest = min(len(rows) for rows in groups.values())
-    note = f"Light dots: test rolls, {rolls} in a column. Dark line: their median."
-    if fewest < rolls:
-        note = (
-            f"Light dots: test rolls, {fewest} to {rolls} in a column (not every roll has enough "
-            "wrong edges). Dark line: median."
-        )
+    few = [f"{len(groups[a])} with {a} edges" for a in added if len(groups[a]) < rolls]
+    less = f" ({' and '.join(few)}: not every roll has so many)" if few else ""
+    note = f"Light dots: {rolls} test rolls{less}. Dark line: their median."
     write(figure, 12, 404, note, size=8, color=MUTED)
     return figure
 
@@ -392,8 +390,8 @@ def repair_figure(folder):
         role: [sum(map(is_good, errors(runs[x], role).values())) for x in noises] for role in ROLES
     }
     title = (
-        f"Good maps over all noise levels: this tool {sum(good['tool'])} of {n * len(noises)}, "
-        f"the usual map {sum(good['usual'])}"
+        f"Good maps at all noise levels: usual map {sum(good['usual'])} of {n * len(noises)}, "
+        f"simple rule {sum(good['both'])}, this tool {sum(good['tool'])}"
     )
     figure = new_figure(456, title)
     axes = panel(figure, 62, 52, 500, 330)
@@ -406,13 +404,13 @@ def repair_figure(folder):
     axes.set_ylim(-0.04 * n, 1.05 * n)
     figure.legend(
         handles=handles, loc="center left", bbox_to_anchor=(570 / WIDTH, 0.6), frameon=False,
-        fontsize=8, handlelength=2.6,
+        fontsize=8, handlelength=2.6, labelspacing=0.9,
     )  # fmt: skip
     axes.set_xticks(noises, [f"{x:g}" for x in noises])
     axes.set_xlabel("noise added to each point")
     axes.set_ylabel(f"good maps, of {n} test rolls")
     axes.grid(axis="y")
-    note = f"A good map has a map error of at most {GOOD}. The same rolls for all four lines."
+    note = f"A good map has a map error of at most {GOOD}. The same rolls for all lines."
     write(figure, 12, 440, note, size=8, color=MUTED)
     return figure
 

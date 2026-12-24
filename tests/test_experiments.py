@@ -5,6 +5,7 @@ lab notebook are checked.
 """
 
 import json
+import re
 import sys
 
 import numpy as np
@@ -12,6 +13,8 @@ import pytest
 from scipy.sparse.csgraph import shortest_path
 from scipy.spatial.distance import pdist, squareform
 from sklearn.datasets import make_swiss_roll
+from sklearn.decomposition import PCA
+from sklearn.manifold import trustworthiness
 from sklearn.neighbors import kneighbors_graph
 
 import common
@@ -23,13 +26,15 @@ import one_edge
 import repair
 import run
 import shapes
+import simple
 import size
 import trust
+from unroll.graph import mutual, pieces, plain
 from unroll.maps import flat_map
 from unroll.repair import FITS, THREAD, unroll
 from unroll.shapes import Shape
 
-MODULES = (one_edge, luck, repair, limits, trust, shapes, methods, digits, size)
+MODULES = (one_edge, luck, repair, limits, trust, simple, shapes, methods, digits, size)
 
 
 def lines(module, result):
@@ -47,9 +52,11 @@ def smaller(monkeypatch, module, n):
 
 
 def test_the_sizes_of_the_full_and_of_the_quick_run():
-    assert [len(m.jobs(False)) for m in MODULES] == [100, 601, 500, 2625, 2625, 350, 40, 6, 140]
-    assert [len(m.jobs(True)) for m in MODULES] == [2, 7, 4, 16, 16, 14, 2, 3, 4]
-    assert luck.KS == (5, 6, 7, 8, 9, 10, 12, 15, 20, 30)
+    full = [100, 101, 500, 2625, 2625, 3050, 350, 40, 6, 140]
+    assert [len(m.jobs(False)) for m in MODULES] == full
+    assert [len(m.jobs(True)) for m in MODULES] == [2, 3, 4, 16, 16, 20, 14, 2, 3, 4]
+    assert luck.KS == simple.KS == tuple(range(2, 25))
+    assert simple.RADII == pytest.approx(np.arange(5, 21) / 10)
     assert repair.NOISES == (0.0, 0.1, 0.3, 0.5, 1.0)
     assert (repair.CUT_ROLLS, repair.CUT_KS, shapes.SEEDS) == (30, (8, 12), 50)
     assert size.SIZES == (250, 500, 1000, 2000) and size.NOISES == (0.3, 1.0)
@@ -70,10 +77,12 @@ def test_tuning_and_test_seeds_never_mix():
             assert tuning == set(range(2000, 2050)) and test == set(range(1000, 1050))
             large = {seed for (_, n, _), seed in limits.jobs(False) if n == 500}
             assert large == set(range(2000, 2025))
-    for module in (one_edge, repair, shapes, methods, size):
+    for module in (one_edge, repair, simple, shapes, methods, size):
         assert {seed for _, seed in module.jobs(False)} <= set(common.TEST_SEEDS)
-    rolls = [(noise, seed) for noise in (0.03, *repair.NOISES) for seed in range(1000, 1100)]
-    assert luck.jobs(False) == [(0.03, 42), *rolls]
+    assert luck.jobs(False) == [(0.03, 42), *((0.03, seed) for seed in range(1000, 1100))]
+    # The simple ways get the very same data as the repair and as the test of trust.
+    rolls = {(("roll", 500, noise), seed) for noise, seed in repair.jobs(False)}
+    assert set(simple.jobs(False)) == rolls | set(trust.jobs(False))
     assert [seed for _, seed in digits.jobs(False)] == [42, *range(1000, 1005)]
 
 
@@ -92,8 +101,9 @@ def test_quick_gives_the_same_files_with_1_and_2_processes(tmp_path, monkeypatch
     # One real --quick job of each experiment (two where rows must stay in job order).
     some = {
         one_edge: [("roll", 3000)],
-        luck: [(0.03, 3000), (0.5, 3001)],
+        luck: [(0.03, 3000), (0.03, 3001)],
         repair: [(0.5, 3000)],
+        simple: [(("roll", 100, 0.5), 3000), (("bowl", 100, 0.1), 3001)],
         limits: [(("roll", 100, 0.5), 3000), (("bowl", 100, 0.1), 3001)],
         trust: [(("roll", 100, 0.5), 3002)],
         shapes: [(("s", 0.1), 3000)],
@@ -213,11 +223,62 @@ def test_rows_of_repair_computed_a_second_way(monkeypatch):
 
 def test_only_the_first_30_rolls_are_cut(monkeypatch):
     smaller(monkeypatch, repair, 100)
-    monkeypatch.setattr(repair, "cut_busiest", lambda D, edges: edges)
+    monkeypatch.setattr(repair, "cut_busiest", lambda D, edges, most: edges)
     for seed, cuts in ((1029, 2), (1030, 0)):
         rows = lines(repair, repair.run(0.1, seed, False))
         assert sum(row["repair"] == "cut" for row in rows) == cuts
         assert len(rows) == 15 + 3 + cuts
+
+
+def test_the_simple_graphs():
+    D = squareform(pdist(common.make("roll", 200, 0.1, 1000).points))
+    made = {(way, setting): edges for way, setting, edges in simple.graphs(D)}
+    assert len(made) == 2 * 23 + 16
+    for k in (2, 8, 20):
+        np.testing.assert_array_equal(made["usual", k], plain(D, k))
+        np.testing.assert_array_equal(made["both", k], mutual(D, k))
+    # The radius 1 is the smallest one without separate pieces.
+    longest = D[made["radius", 1.0]].max()
+    assert pieces(made["radius", 1.0]).max() == 0
+    assert pieces((D < longest) & (D > 0)).max() > 0
+    np.testing.assert_array_equal(made["radius", 2.0], (D <= 2 * longest) & (D > 0))
+
+
+def test_rows_of_simple_are_those_of_the_repair(monkeypatch):
+    # With one setting for each way there is nothing to pick: both files measure the same graphs.
+    monkeypatch.setattr(simple, "KS", (8,))
+    monkeypatch.setattr(simple, "RADII", (1.5,))
+    monkeypatch.setattr(repair, "CUT_ROLLS", 0)
+    smaller(monkeypatch, repair, 300)
+    same = ("links", "misfit", "map_error", "trusted")
+    trusted = []
+    for noise, seed in ((0.0, 1000), (0.5, 1001)):
+        rows = lines(repair, repair.run(noise, seed, False))
+        found = {r["way"]: r for r in lines(simple, simple.run(("roll", 300, noise), seed, False))}
+        assert list(found) == ["usual", "both", "radius"]
+        for way, name in (("usual", "plain"), ("both", "mutual")):
+            (row,) = [r for r in rows if (r["k"], r["repair"]) == (8, name)]
+            assert [found[way][key] for key in same] == [row[key] for key in same]
+            assert found[way]["busiest"] == (row["busiest"] if row["misfit"] <= FITS else None)
+            assert found[way]["smallest"] == found[way]["chosen"] == 1
+            trusted.append(row["trusted"])
+    assert set(trusted) == {0, 1}
+    # Only a shape with a flat truth has a map error.
+    assert all(r["map_error"] is None for r in lines(simple, simple.run(("bowl", 60, 0), 1, False)))
+
+
+def test_of_each_simple_way_two_graphs_are_saved():
+    def graph(misfit, trusted):
+        return {"misfit": misfit, "trusted": trusted}
+
+    # The smallest misfit hangs on one edge: the rule takes the best graph that can be trusted.
+    small, kept, other = graph(0.001, 0), graph(0.003, 1), graph(0.004, 1)
+    assert simple.picked([other, small, kept]) == [
+        {"misfit": 0.001, "trusted": 0, "smallest": 1, "chosen": 0},
+        {"misfit": 0.003, "trusted": 1, "smallest": 0, "chosen": 1},
+    ]
+    # Without a map to trust both are the same graph.
+    assert [r["misfit"] for r in simple.picked([graph(0.3, 0), graph(0.2, 0)])] == [0.2]
 
 
 def test_the_lab_numbers_of_seed_42_come_out_of_luck():
@@ -225,7 +286,8 @@ def test_the_lab_numbers_of_seed_42_come_out_of_luck():
     assert list(rows) == list(luck.KS) and rows[8]["noise"] == 0.03
     assert f"{rows[8]['map_error']:.4f}" == "0.0280"  # printed in the notebook
     assert f"{rows[10]['map_error']:.4f}" == "0.3661"
-    assert rows[8]["wrong"] == 0 and rows[10]["wrong"] > 0 and rows[8]["pieces"] == 1
+    assert rows[8]["wrong"] == 0 and rows[10]["wrong"] > 0
+    assert rows[8]["pieces"] == 1 < rows[2]["pieces"]  # counted before they are joined
     D, edges, W = second_way(make_swiss_roll(500, noise=0.03, random_state=42)[0], 10)
     assert rows[10]["misfit"] == pytest.approx(error_and_misfit(W, lab_roll(500, 0.03, 42)[1])[1])
 
@@ -432,7 +494,7 @@ def test_r_squared_is_1_for_a_straight_line_fit():
     assert shapes.r_squared(M, np.random.default_rng(1).standard_normal(20)) < 0.5
 
 
-def test_methods_see_the_same_points_with_the_settings_of_the_notebook(monkeypatch):
+def test_methods_see_the_same_points_and_every_setting_of_the_notebook(monkeypatch):
     seen, made = [], {}
 
     class StandIn:
@@ -452,22 +514,25 @@ def test_methods_see_the_same_points_with_the_settings_of_the_notebook(monkeypat
 
     monkeypatch.setattr(methods, "embed", spying)
     monkeypatch.setattr(methods, "QUICK_N", 100)
-    monkeypatch.setattr(methods, "QUICK_SETTINGS", methods.SETTINGS | {"t-SNE": (5,)})
+    monkeypatch.setattr(methods, "QUICK_SETTINGS", methods.SETTINGS | {"t-SNE": (2,)})
     rows = lines(methods, methods.run(0.3, 3000, True))
     assert all(X is seen[0] for X in seen)
     np.testing.assert_array_equal(seen[0], common.make("roll", 100, 0.3, 3000).points)
     assert made == {"n_components": 2, "n_neighbors": 30, "min_dist": 0.1, "random_state": 42}
-    assert [r["method"] for r in rows].count("LLE") == 6 and rows[-1]["method"] == "unroll"
+    assert [r["method"] for r in rows].count("LLE") == 9 and rows[-1]["method"] == "unroll"
     assert rows[-1]["answer"] in ("fits", "repaired", "no map")
+    pca = PCA(2, svd_solver="full").fit_transform(seen[0])
+    kept = trustworthiness(seen[0], pca, n_neighbors=10)
+    assert rows[0]["method"] == "PCA" and rows[0]["trust"] == pytest.approx(kept)
 
     notebook = methods.__file__.replace("experiments", "notebooks")
     notebook = notebook.replace("methods.py", "original_notebook.ipynb")
     with open(notebook, encoding="utf-8") as file:
         code = "".join("".join(cell["source"]) for cell in json.load(file)["cells"])
-    for name, method in (("LLE_K", "LLE"), ("ISOMAP_K", "Isomap"), ("UMAP_K", "UMAP")):
-        grid = ", ".join(map(str, methods.SETTINGS[method]))
-        assert any(line.startswith(name) and f"({grid})" in line for line in code.splitlines())
-    assert "TSNE_PERP = (5, 30, 50)" in code and methods.SETTINGS["t-SNE"] == (5, 30, 50)
+    grids = {"LLE_K": "LLE", "ISOMAP_K": "Isomap", "UMAP_K": "UMAP", "TSNE_PERP": "t-SNE"}
+    for name, method in grids.items():
+        given = re.search(rf"^{name}\s*=\s*\(([\d, ]+)\)", code, re.MULTILINE)[1]
+        assert {int(number) for number in given.split(",")} <= set(methods.SETTINGS[method]), name
 
 
 def test_without_umap_the_other_methods_run_and_the_file_says_so(monkeypatch):

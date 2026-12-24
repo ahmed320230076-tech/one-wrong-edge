@@ -1,7 +1,7 @@
 """The six methods of the lab, and unroll, on many rolls instead of one.
 
-One job is one test roll at one noise level; every method sees the same points. The settings are
-those of the lab notebook. UMAP is an optional package: without it the file says so.
+One job is one test roll at one noise level; every method sees the same points. UMAP is an
+optional package: without it the file says so.
 """
 
 import warnings
@@ -21,13 +21,14 @@ FILES = {
 NOISES, QUICK_NOISES = (0.03, 0.3), (0.3,)
 ROLLS, QUICK_N = 20, 200
 SEED = 42  # the random_state of the notebook, for the methods that draw
-# The grids of the notebook; None: nothing to set.
+# None: nothing to set. The first numbers of three methods are smaller than in the notebook. It
+# began with 6, 6 and 5, and these were the best: nobody knew if a smaller one is better.
 SETTINGS = {
     "PCA": (None,),
     "Classical MDS": (None,),
-    "LLE": (6, 8, 10, 15, 20, 30),  # neighbours
-    "Isomap": (6, 8, 10, 15, 20, 30),  # neighbours
-    "t-SNE": (5, 30, 50),  # perplexity
+    "LLE": (3, 4, 5, 6, 8, 10, 15, 20, 30),  # neighbours
+    "Isomap": (3, 4, 5, 6, 8, 10, 15, 20, 30),  # neighbours
+    "t-SNE": (2, 3, 5, 30, 50),  # perplexity
     "UMAP": (5, 15, 30),  # neighbours
 }
 QUICK_SETTINGS = SETTINGS | {"LLE": (8,), "Isomap": (8,), "t-SNE": (30,), "UMAP": (15,)}
@@ -81,6 +82,8 @@ def embed(method, setting, X, D):
         warnings.filterwarnings("ignore", message="n_jobs value", category=UserWarning)
         # umap 0.6 announces other defaults; the old ones, which it still uses, are kept.
         warnings.filterwarnings("ignore", message="compatibility_layout", category=FutureWarning)
+        # With 3 or 4 neighbours the graph can be in pieces. Isomap says so and joins them.
+        warnings.filterwarnings("ignore", message="The number of connected components")
         return model.fit_transform(X)
 
 

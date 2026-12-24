@@ -19,13 +19,18 @@ import digits
 import limits
 import luck
 import methods
+import one_edge
+import repair
 import report
+import simple
 import size
 from common import N, make, measure, without_wrong
+from report import LITTLE_NOISE
 from unroll import cli
 from unroll.graph import distances
 from unroll.repair import FITS, KS, LIMITS, THREAD
 from unroll.shapes import SHAPES, hole_of_window, spiral_length
+from unroll.table import FEWEST_ROWS
 
 ROOT = Path(__file__).resolve().parent.parent
 RESULTS = ROOT / "results"
@@ -34,7 +39,6 @@ FOLDED = " ".join(README.split())
 SETUP = json.loads((RESULTS / "setup.json").read_text(encoding="utf-8"))
 WORDS = "zero one two three four five six seven eight nine ten eleven twelve".split()
 GRAPHS = len(KS) * (2 + len(LIMITS))
-LITTLE_NOISE = 0.3
 
 
 def source(file):
@@ -78,10 +82,19 @@ def percent(share):
 
 
 @cache
-def nearest():
-    """The median distance from a dot to its nearest neighbour, on rolls without noise."""
-    rolls = [distances(make("roll", N, 0, seed).points) for seed in range(1000, 1010)]
-    return float(np.median([np.sort(D, axis=1)[:, 1] for D in rolls]))
+def nearest(name="roll"):
+    """The median distance from a dot to its nearest neighbour, on shapes without noise."""
+    found = [distances(make(name, N, 0, seed).points) for seed in range(1000, 1010)]
+    return float(np.median([np.sort(D, axis=1)[:, 1] for D in found]))
+
+
+def layers(name, noise, n=N, shapes=10):
+    """How close two layers come: the closest dots with a long way between them, median shape."""
+    found = []
+    for seed in range(1000, 1000 + shapes):
+        sheet = make(name, n, noise, seed)
+        found.append(distances(sheet.points)[sheet.ways > 12].min())
+    return float(np.median(found))
 
 
 def neighbours(k):
@@ -98,28 +111,33 @@ def trusted(file, thread=THREAD):
     return right, len(kept) - right
 
 
-def with_points(n):
-    """This tool's answers for rolls of n points with little noise."""
+def with_points(n, graph="chosen"):
+    """The graphs of rolls of n points with little noise: this tool's, or the "plain" ones."""
     return [
         r
         for r in rows_of("size.csv")
-        if r["graph"] == "chosen" and r["n"] == n and r["noise"] == min(size.NOISES)
+        if r["graph"] == graph and r["n"] == n and r["noise"] == min(size.NOISES)
     ]
+
+
+@cache
+def rolls_of(way, most=np.inf):
+    """[(map, trusted)] of one way on the rolls of the repair, up to the noise `most`."""
+    found = report.way_on_rolls(RESULTS, way).items()
+    return [pair for noise, pairs in found if noise <= most for pair in pairs]
+
+
+def right_maps(way, name):
+    """How many maps of one shape in the new data are trusted and right."""
+    pairs = [
+        (row, kept) for row, kept in report.way_on_new_data(RESULTS, way) if row["shape"] == name
+    ]
+    return report.right_and_wrong(pairs)[0]
 
 
 def shape(name, noise=0.1):
     """(usual, chosen) for every test seed of one shape."""
     return report.usual_and_chosen(report.shape_runs(RESULTS)[name, noise])
-
-
-def ways(way):
-    """{noise: (good and trusted, trusted and wrong, rolls)} for one kind of repair alone."""
-    found = {}
-    for noise, here in repair_runs().items():
-        results = report.way_results(here, way).values()
-        fine = [report.is_good(row["map_error"]) for row, answer in results if answer != "no map"]
-        found[noise] = sum(fine), len(fine) - sum(fine), len(results)
-    return found
 
 
 # fmt: off
@@ -132,9 +150,10 @@ def opening():
     edges = f"{round(median(after, 'edges'), -2):,.0f}"
     yield "One is enough, among {} right ones.", edges
     assert good(r["map_error"] for r in before) == len(before) == len(after)
-    assert good(r["map_error"] for r in after) == 0
-    yield ("I put a single wrong edge into the graphs of {} rolls that had good maps before. Not "
-           "one good map was left", len(after))
+    assert good(r["map_error"] for r in after) == 0 and one_edge.NOISE < min(size.NOISES)
+    yield ("I took {} rolls with very little noise, removed every wrong edge from their graphs "
+           "with the truth at hand, and put a single one back. Not one good map was left",
+           len(after))
     assert abs(median(after, "share_of_pairs") - 0.25) < 0.01
     yield ("A quarter of all pairs of dots now have their way through this edge. The distances on "
            "the map were {}% off before. Now they are {}% off.",
@@ -147,17 +166,22 @@ def opening():
            "good ones.", f"{len(maps):,}", f"{sum(loud[False]):,}", f"{len(loud[False]):,}",
            sum(loud[True]), f"{len(loud[True]):,}")
     little = [noise for noise in repair_runs() if noise <= LITTLE_NOISE]
-    usual, tool = errors("usual", little), errors("tool", little)
-    assert good(tool) == len(tool)
-    yield ("On {} rolls with little noise the usual method gave {} good maps, although it got the "
-           "best of {} settings for each roll. With the repair all {} are good, and their "
-           "distances are {}% off instead of {}%.", len(usual), good(usual), WORDS[len(luck.KS)],
-           len(tool), percent(np.median(tool)), percent(np.median(usual)))
+    usual, tool = (errors(role, little) for role in ("usual", "tool"))
+    rule = [row["map_error"] for row, _ in rolls_of("both", LITTLE_NOISE)]
+    assert good(tool) == len(tool) == len(rule)
+    yield ("On {} rolls with little noise the usual method gave {} good maps, although it got {} "
+           "settings for each roll and kept the map with the smallest misfit. With the repair all "
+           "{} are good, and their distances are {}% off instead of {}%.",
+           len(usual), good(usual), len(simple.KS), len(tool), percent(np.median(tool)),
+           percent(np.median(usual)))
+    yield ("join {} dots only if both choose each other. With the same {} settings it also gives "
+           "{} good maps, {}% off.", WORDS[2], len(simple.KS), good(rule), percent(np.median(rule)))
     flat = [r for r in every_run("trust.csv") if r[0]["shape"] in report.NO_SHEET]
     assert all(limits.decide(rows)[1] == "no map" for rows in flat)
     right, wrong = trusted("trust.csv")
     yield ("I tried it on {} new data sets. It refused all {} bowls and tubes, which cannot be "
-           "laid flat. It trusted {} maps, and {} of them were wrong.",
+           "laid flat without cutting or stretching them. It trusted {} maps, and {} of them were "
+           "wrong.",
            f"{len(every_run('trust.csv')):,}", f"{len(flat):,}", right + wrong, wrong)
     _, own = report.luck_rows(RESULTS)
     assert min(r["map_error"] for r in own) < 0.03  # "nearly perfect"
@@ -175,6 +199,8 @@ def how_it_works():
            GRAPHS, *KS, WORDS[versions])
     yield "*plane check*, in {} strengths:", WORDS[len(LIMITS)]
     yield "leaves this local plane by more than {}, {} or {} degrees goes.", *LIMITS
+    yield ("The numbers {}, {} and {} and the {} angles come from small trials",
+           *KS, WORDS[len(LIMITS)])
     yield ("A map is trusted if its misfit is at most {}, if its graph held together without extra "
            "edges, and if no single edge carries more than {}% of all ways.", FITS, percent(THREAD))
     assert limits.choose_limits(report.read(RESULTS, "limits.csv")) == (FITS, THREAD)
@@ -185,10 +211,14 @@ def how_it_works():
 
 
 def first_results():
-    yield "after the best change of scale: {} means {}% off. A map is good up to {}.", \
-        0.02, percent(0.02), report.GOOD
+    yield ("after the best change of scale: {} means {}% off, and large gaps count more than "
+           "small ones. A map is good up to {}.", 0.02, percent(0.02), report.GOOD)
     yield ("the nearest neighbour of a dot is about {} away, the next layer of the roll about {}.",
            f"{nearest():.1f}", round(2 * np.pi))  # one turn of the roll is 2 pi further out
+    rolls = {a: len(with_added(a)) for a in one_edge.ADDED}
+    assert rolls[1] == rolls[2] == len(with_added(0))
+    yield ("![Map error of {} rolls with {}, {} and {} wrong edges, {} with {} and {} with {}]",
+           rolls[1], 0, 1, 2, rolls[4], 4, rolls[8], 8)
     after = with_added(1)
     yield ("A usual graph with {} or {} neighbours makes them by itself.",
            *sorted({r["from_k"] for r in after}))
@@ -210,13 +240,16 @@ def first_results():
 def the_repair():
     sheet = make("roll", N, 0.1, 1000)
     D, T = distances(sheet.points), sheet.ways
-    detours = []  # how much longer than the true way, without any wrong edge
-    for k in (min(luck.KS), KS[-1]):
+    detours, left = [], []  # without any wrong edge: too long, and what a new scale leaves
+    for k in (5, KS[-1]):
         W = measure(D, k, "truth", *without_wrong(D, T, k)).W
         detours.append(np.median(W[T > 20] / T[T > 20]))
+        scaled = W * (W.ravel() @ T.ravel()) / (W.ravel() @ W.ravel())
+        left.append(np.linalg.norm(scaled - T) / np.linalg.norm(T))
     assert detours[0] > 1.02 and detours[0] - 1 > 3 * (detours[1] - 1)
+    assert left[0] > 3 * left[1]
     yield ("Few neighbours avoid wrong edges, but then the ways zigzag from point to point and get "
-           "too long.",)
+           "too long, some more than others. A change of scale cannot repair that.",)
     yield "The repair can start from {} neighbours and take out what leaves the sheet.", KS[-1]
     for noise in (x for x in repair_runs() if x <= LITTLE_NOISE):
         assert np.median(errors("tool", [noise])) - np.median(errors("hand", [noise])) < 0.002
@@ -228,38 +261,74 @@ def the_repair():
               for run in refused)
     yield ("At {} the program refuses {} of {} rolls, although one of its {} maps was good on {} "
            "of them.", 0.5, len(refused), len(strong), GRAPHS, had)
-    assert all(report.roles(run)["tool"]["answer"] == "no map" for run in repair_runs()[1].values())
-    assert nearest() < 1
-    yield ("At {} the noise is larger than the distance to the nearest neighbour, and it refuses "
-           "every roll.", 1)
+    strongest = [report.roles(run) for run in repair_runs()[1].values()]
+    assert all(run["tool"]["answer"] == "no map" for run in strongest)
+    wrong = np.median([run["notebook"]["wrong_left"] for run in strongest])
+    yield ("At {} the noise brings the layers of a typical roll as close as {} to each other, a "
+           "usual graph with {} neighbours has about {} wrong edges, and the program refuses every "
+           "roll.", 1, f"{layers('roll', 1, shapes=len(strongest)):.1f}", report.NOTEBOOK_K,
+           f"{round(wrong, -1):.0f}")
+    fixed = [report.roles(run)["both"] for run in strong.values()]
+    yield ("always {} neighbours, and both ends must choose. At a noise of {} it gives more good "
+           "maps than my program, {} to {}.", report.NOTEBOOK_K, 0.5,
+           good(r["map_error"] for r in fixed), good(errors("tool", [0.5])))
+    fixed = [report.roles(run)["both"] for here in repair_runs().values() for run in here.values()]
+    fine = [r for r in fixed if report.is_good(r["map_error"])]
+    assert abs(sum(r["trusted"] for r in fine) / len(fine) - 0.5) < 0.02
+    yield ("But its distances are {}% off, and only about half of its good maps can be shown to be "
+           "good with my limits.", percent(median(fixed[:4 * len(strong)], "map_error")))
 
-    both, plane, tool, cut = (ways(way) for way in ("mutual", "plane", "tool", "cut"))
-    assert all(both[x][0] >= 0.95 * both[x][2] for x in both if x <= LITTLE_NOISE)
-    assert tool[0.5][0] >= max(both[0.5][0], plane[0.5][0]) + 15
-    yield ("With little noise, asking both ends is nearly enough. With more noise the {} parts "
-           "together find clearly more maps than either alone.", WORDS[2])
-    share = {x: tool[x][0] / tool[x][2] - cut[x][0] / cut[x][2] for x in cut}
-    assert all(share[x] >= 0 for x in share) and share[0.5] > 0
-    assert sum(wrong for _, wrong, _ in cut.values()) > 0
-    assert not any(wrong for one in (both, plane, tool) for _, wrong, _ in one.values())
-    yield ("so I tried it on {} rolls only. It finds fewer maps, and only here were some trusted "
-           "and wrong.", *{rolls for _, _, rolls in cut.values()})
+
+def something_simpler():
+    yield ("Keep an edge only if both ends choose each other, try {} numbers of neighbours, and "
+           "take the map with the smallest misfit.", len(simple.KS))
+    rolls = [report.right_and_wrong(rolls_of(way)) for way in ("both", "tool")]
+    assert [wrong for _, wrong in rolls] == [0, 0] and abs(rolls[0][0] - rolls[1][0]) < 5
+    yield ("With the same limits for trust this gives as many good maps of rolls as my program: {} "
+           "and {} of {}.", rolls[0][0], rolls[1][0], len(rolls_of("both")))
+    new = [report.right_and_wrong(report.way_on_new_data(RESULTS, way)) for way in ("both", "tool")]
+    yield ("On the new data it finds {} right maps and my program {}. It trusts {} wrong ones "
+           "there, and my program {}.", new[0][0], new[1][0], new[0][1], new[1][1])
+    windows = [run for run in every_run("trust.csv") if run[0]["shape"] == "window"]
+    yield ("Among the new data are {} rolls with a window cut into the paper. My program found a "
+           "right map for {} of them and the simple rule for {}. On the S-curve the simple rule "
+           "was ahead, {} to {}.", len(windows), right_maps("tool", "window"),
+           right_maps("both", "window"), right_maps("both", "s"), right_maps("tool", "s"))
+    off = [100 * np.median([row["map_error"] for row, _ in rolls_of(way, LITTLE_NOISE)])
+           for way in ("tool", "both")]
+    yield ("My maps of rolls are also a little more exact, {}% off instead of {}%.",
+           *(f"{share:.1f}" for share in off))
+    cut = report.way_on_rolls(RESULTS, "cut")
+    yield ("so I tried it on {} rolls only, with at most {} cuts for each graph.",
+           *{len(pairs) for pairs in cut.values()}, repair.MOST_CUTS)
+    wrong = [row["wrong_left"] for noise in cut if noise > LITTLE_NOISE
+             for run in list(repair_runs()[noise].values())[:repair.CUT_ROLLS] for row in run
+             if row["repair"] == "plain" and row["k"] in repair.CUT_KS]
+    assert sum(number > repair.MOST_CUTS for number in wrong) > len(wrong) / 2
+    yield ("With strong noise many graphs have more wrong edges than that.",)
 
 
 def trust():
     runs = every_run("trust.csv")
     keys = [{run[0][field] for run in runs} for field in ("shape", "n", "noise")]
-    yield ("{} shapes, {} to {} points, {} levels of noise, all with new random numbers.",
-           WORDS[len(keys[0])].capitalize(), min(keys[1]), max(keys[1]), WORDS[len(keys[2])])
+    same = sum(run[0]["shape"] == "roll" and run[0]["n"] == N for run in runs)
+    assert keys[2] < set(repair.NOISES)  # so these rolls are those of the repair table
+    yield ("The {} new data sets are {} shapes with {} to {} points and {} levels of noise. Their "
+           "random numbers were not used to choose the limits ({} of the rolls are also in the "
+           "repair table).", f"{len(runs):,}", WORDS[len(keys[0])], min(keys[1]), max(keys[1]),
+           WORDS[len(keys[2])], same)
     right, wrong = trusted("trust.csv")
     possible = sum(int(run[0]["right_maps"]) > 0 for run in runs)
     bad = [row for row, answer in map(limits.decide, runs)
            if answer != "no map" and not limits.is_right(row)]
-    yield ("one of its {} maps was right in {} runs, and it trusted a right one in {}. The {} "
-           "wrong ones all had {} points or fewer.",
-           GRAPHS, possible, right, wrong, max(row["n"] for row in bad))
+    aim = re.search(r"wrong \* (\d+) <= right \+ wrong", inspect.getsource(limits))[1]
+    yield ("one of its {} maps was right in {} runs, and it trusted a right one in {}. It also "
+           "trusted {} wrong ones, all with {} points or fewer. That is {} in {} and not the {} in "
+           "{} that I aimed for, but {} cases are too few to know the true share well.",
+           GRAPHS, possible, right, wrong, max(row["n"] for row in bad),
+           1, round((right + wrong) / wrong), 1, aim, wrong)
     tuned, new = ((trusted(file, 1.0), trusted(file)) for file in ("limits.csv", "trust.csv"))
-    yield ("One of my {} limits failed this test. On the data where I chose it, \"no edge with "
+    yield ("One of my {} limits is not proven. On the data where I chose it, \"no edge with "
            "more than {}% of all ways\" cut the wrong maps from {} to {}. On the new data they "
            "went up from {} to {}, and {} right maps were lost.",
            WORDS[2], percent(THREAD), tuned[0][1], tuned[1][1],
@@ -274,9 +343,20 @@ def shapes_and_methods():
         for usual, chosen in shape(name):
             assert chosen["way_error"] - usual["way_error"] <= report.SAME
             assert chosen["answer"] == "no map" or not report.is_wrong_map(name, chosen)
-    yield ("No graph got worse, and no wrong map was trusted.",)
+    yield ("On these {} surfaces no graph got worse, and no wrong map was trusted.",
+           sum(len(shape(name)) for name in surfaces))
     assert all(chosen["answer"] == "fits" for _, chosen in shape("s"))
-    yield ("The S-curve needs no repair,",)
+    # The roll and the S-curve: the gap between layers, the size of the sheet, the dots on it.
+    assert abs(layers("roll", 0, 1500) - layers("s", 0, 1500)) < 0.3
+    sheets = [np.prod(np.ptp(make(name, 5000, 0, 1).flat, axis=0)) for name in ("roll", "s")]
+    assert abs(sheets[1] / sheets[0] - 0.25) < 0.01
+    assert 1.8 < nearest("roll") / nearest("s") < 2.2
+    few = [run for run in every_run("trust.csv")
+           if (run[0]["shape"], run[0]["n"], run[0]["noise"]) == ("s", 100, 0.1)]
+    yield ("The S-curve needs no repair here. Its layers are as close as those of the roll, but "
+           "its sheet is only a quarter as large, so the points lie about twice as close "
+           "together. With {} points instead of {} it does need a repair, in {} of {} runs.",
+           100, N, sum(limits.decide(run)[1] == "repaired" for run in few), len(few))
     window = shape("window")
     yield ("It still got a good map {} of {} times.",
            good(chosen["map_error"] for _, chosen in window), len(window))
@@ -305,15 +385,23 @@ def size_and_digits():
     here = [r for r in rows_of("size.csv") if r["graph"] == "chosen"]
     assert {r["answer"] for r in here if r["noise"] == strong} == {"no map"}
     by_size = {n: with_points(n) for n in size.SIZES}
-    enough = [median(by_size[n], "map_error") for n in size.SIZES[1:]]
-    assert 0 < enough[0] - enough[-1] < 0.005  # "only a little"
-    yield ("With noise {} the answer is \"no map\" for every roll, even with {} points.",
-           f"{strong:g}", f"{max(size.SIZES):,}")
-    few = by_size[min(size.SIZES)]
+    few, enough = by_size[250], by_size[500]
     kept = [r for r in few if r["answer"] != "no map"]
-    yield ("With {} points the dots lie too far apart: the program refuses {} of {} rolls, and {} "
-           "of the {} maps that it trusts is wrong.", min(size.SIZES), len(few) - len(kept),
-           len(few), WORDS[len(kept) - good(r["map_error"] for r in kept)], len(kept))
+    assert good(r["map_error"] for r in enough) == len(enough)
+    yield ("With noise {} more points help a lot. With {} points the program refuses {} of {} "
+           "rolls, and {} of the {} maps that it trusts is wrong. With {} points all {} maps are "
+           "good.", f"{little:g}", 250, len(few) - len(kept), len(few),
+           WORDS[len(kept) - good(r["map_error"] for r in kept)], len(kept), 500, len(enough))
+    usual = {n: with_points(n, "plain") for n in size.SIZES}
+    maps = {n: good(r["map_error"] for r in rows) for n, rows in usual.items()}
+    assert len(usual[500]) == len(usual[1000])
+    yield ("with the best of {}, {} and {} neighbours it gives {} good maps of {} with {} points, "
+           "{} with {} and {} of {} with {}. Then nothing is left to repair.",
+           *KS, maps[500], len(usual[500]), 500, maps[1000], f"{1000:,}", maps[2000],
+           len(usual[2000]), f"{2000:,}")
+    assert {r["answer"] for r in by_size[2000]} == {"fits"}
+    yield ("With noise {} more points do not help: the answer is \"no map\" for every roll, even "
+           "with {} points.", f"{strong:g}", f"{max(size.SIZES):,}")
     seconds = [median(rows, "seconds") for rows in by_size.values()]
     steps = [round(after / before) for before, after in zip(seconds, seconds[1:], strict=False)]
     assert len(set(steps)) == 1
@@ -329,12 +417,15 @@ def size_and_digits():
     yield ("The misfit of the flat map is about {} times the limit, and with {} dimensions instead "
            "of {} it is still {} times the limit.",
            f"{round(flat / FITS, -1):.0f}", digits.DIMS, 2, round(more / FITS))
-    yield ("the distances between {} digits on such a map say little.", WORDS[2])
+    yield ("The correlation between the ways and the distances on the map is only {}, so a "
+           "distance between {} digits is a rough one there.", f"{np.sqrt(1 - flat):.1f}", WORDS[2])
 
 
 def use_and_notebook():
     python = re.search(r'requires-python = ">=([\d.]+)"', source("pyproject.toml"))[1]
     yield "Python {} or newer.", python
+    points = {run[0]["n"] for run in every_run("limits.csv")}
+    yield ("at least {} rows (the limits were tested from {} points on).", FEWEST_ROWS, min(points))
     sample = cli._file_parser().parse_args(["points.csv"]).sample
     yield "From a long file it draws {} rows,", f"{sample:,}"
     yield "The notebook compared {} methods on one roll", WORDS[len(methods.SETTINGS)]
@@ -352,8 +443,11 @@ def use_and_notebook():
     by = {f: good(r["map_error"] for r in report.chosen_k(rolls, f).values())
           for f in ("misfit", "map_error")}
     assert by["misfit"] == by["map_error"]
-    yield ("The misfit does the job without it: {} good maps of {} rolls, the same number as with "
-           "the truth.", by["misfit"], len(rolls))
+    yield ("The misfit does the job without it: at the noise of the notebook ({}) it gives {} "
+           "good maps of {} rolls, the same number as with the truth.",
+           luck.NOTEBOOK_NOISE, by["misfit"], len(rolls))
+    yield ("![Good maps and wrong edges for {} to {} neighbours on {} rolls]",
+           min(luck.KS), max(luck.KS), len(rolls))
     yield "| The {} graphs, the choice, and when to trust a map |", GRAPHS
 
 
@@ -364,18 +458,20 @@ def ending():
            WORDS[round(seconds / 3600)], SETUP["repair"]["cores"] // 2)
     yield ("{} right edges did not help against one wrong one.",
            f"{round(median(with_added(1), 'edges'), -2):,.0f}")
+    yield "I built {} graphs. An independent check then tried", GRAPHS
     noise = 0.1
     offered = [min((r for r in run if r["repair"] == "plain"), key=lambda r: r["misfit"])
                for run in repair_runs()[noise].values()]
     yield ("My first comparison offered the usual method {} settings, all with too many "
            "neighbours. It got {} good maps where {} settings give it {}.", WORDS[len(KS)],
-           good(r["map_error"] for r in offered), WORDS[len(luck.KS)],
-           good(errors("usual", [noise])))
+           good(r["map_error"] for r in offered), len(simple.KS), good(errors("usual", [noise])))
     yield ("One of my {} limits looked useful until I tried it on new data.", WORDS[2])
     low, high = hole_of_window()
     paper = (spiral_length(4.5 * np.pi) - spiral_length(1.5 * np.pi)) * 21
     assert abs(np.prod(high - low) / paper - 1 / 9) < 1e-9
     yield ("The window above is one ninth of the sheet.",)
+    # tests/test_cli.py has such a strip.
+    yield "so one edge there can carry more than {}% of them.", percent(THREAD)
     runs = every_run("limits.csv")
     points = {run[0]["n"] for run in runs}
     yield ("The limits come from {} made-up shapes with {} to {} points.",
@@ -393,6 +489,7 @@ CLAIMS = (
     how_it_works,
     first_results,
     the_repair,
+    something_simpler,
     trust,
     shapes_and_methods,
     size_and_digits,
@@ -402,9 +499,9 @@ CLAIMS = (
 
 # Sentences with a number in them that no result could prove wrong: {sentence: reason}.
 UNCHECKED = {
-    "The program calculates 1 − r² between the two, the *misfit*. It is 0 when they agree": (
-        "the definition; test_maps.py checks it"
-    ),
+    "The program calculates 1 − r² between the two, the *misfit*. Here r is the correlation: it is "
+    "1 when": "the definition; test_maps.py checks it",
+    "So the misfit is 0 when ways and map agree": "the definition",
     "has been known since 2002": "the year of a paper in the references",
     "half": "a word",
 }

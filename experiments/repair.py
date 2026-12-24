@@ -29,6 +29,7 @@ FILES = {
 NOISES, QUICK_NOISES = (0.0, 0.1, 0.3, 0.5, 1.0), (0.1, 0.5)
 ROLLS, QUICK_N = 100, 250
 CUT_KS, CUT_ROLLS = (8, 12), 30  # cutting is slow: fewer graphs on fewer rolls
+MOST_CUTS = 40
 
 
 def jobs(quick):
@@ -62,7 +63,7 @@ def run(noise, seed, quick):
     if quick or seed in TEST_SEEDS[:CUT_ROLLS]:
         for k in CUT_KS:
             start = next(row for row in rows if row["k"] == k and row["repair"] == "plain")
-            edges = cut_busiest(D, plains[k])
+            edges = cut_busiest(D, plains[k], MOST_CUTS)
             others.append(measure(D, k, "cut", edges, start["links"]))
     for candidate in others:
         rows.append(saved(candidate) | {"usual": 0, "chosen": 0, "answer": rows[0]["answer"]})

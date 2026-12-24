@@ -12,50 +12,65 @@ Written by `python experiments/report.py` from the CSV files in this folder. Map
 | 4 | 0 of 98 | 0.400 | 29% | 0.0959 |
 | 8 | 0 of 94 | 0.443 | 33% | 0.1452 |
 
-Counted on 100 test rolls (500 points, noise 0.03). Each starts from a graph without wrong edges, then gets some back. A roll with too few wrong edges to put back is left out of that row. Map error, pairs and misfit: medians over the rolls. A good map has a map error of at most 0.1.
+Counted on 100 test rolls (500 points, noise 0.03). First all wrong edges were removed from the usual graph with 10 neighbours, with the truth at hand. Then some were put back. A roll with too few wrong edges to put back is left out of that row. Map error, pairs and misfit: medians over the rolls. A good map has a map error of at most 0.1.
 
 ## Was the notebook's roll lucky?
 
 | Neighbours | Wrong edges | Good maps | Map error | My notebook's roll |
 | --- | --: | --: | --: | --: |
+| 2 | 0 | 0 of 100 | 0.249 | not good (0.254) |
+| 3 | 0 | 3 of 100 | 0.191 | not good (0.154) |
+| 4 | 0 | 62 of 100 | 0.089 | not good (0.156) |
 | 5 | 0 | 83 of 100 | 0.053 | good (0.039) |
 | 6 | 0 | 62 of 100 | 0.050 | good (0.034) |
 | 7 | 1 | 36 of 100 | 0.317 | good (0.030) |
 | 8 | 2 | 19 of 100 | 0.340 | good (0.028) |
 | 9 | 5 | 6 of 100 | 0.386 | not good (0.349) |
 | 10 | 9 | 1 of 100 | 0.431 | not good (0.366) |
+| 11 | 16 | 0 of 100 | 0.473 | not good (0.365) |
 | 12 | 25 | 0 of 100 | 0.522 | not good (0.576) |
+| 13 | 36 | 0 of 100 | 0.566 | not good (0.606) |
+| 14 | 52 | 0 of 100 | 0.586 | not good (0.606) |
 | 15 | 72 | 0 of 100 | 0.596 | not good (0.623) |
+| 16 | 96 | 0 of 100 | 0.601 | not good (0.584) |
+| 17 | 120 | 0 of 100 | 0.605 | not good (0.587) |
+| 18 | 154 | 0 of 100 | 0.606 | not good (0.601) |
+| 19 | 190 | 0 of 100 | 0.606 | not good (0.605) |
 | 20 | 234 | 0 of 100 | 0.608 | not good (0.607) |
-| 30 | 1035 | 0 of 100 | 0.616 | not good (0.619) |
-| The best for each roll, chosen with the truth | 0 | 84 of 100 | 0.037 | good (0.028) |
-| The best for each roll, chosen by the misfit | 0 | 84 of 100 | 0.038 | good (0.028) |
+| 21 | 286 | 0 of 100 | 0.609 | not good (0.607) |
+| 22 | 347 | 0 of 100 | 0.611 | not good (0.614) |
+| 23 | 414 | 0 of 100 | 0.611 | not good (0.614) |
+| 24 | 492 | 0 of 100 | 0.612 | not good (0.614) |
+| The best for each roll, chosen with the truth | 0 | 91 of 100 | 0.037 | good (0.028) |
+| The best for each roll, chosen by the misfit | 0 | 91 of 100 | 0.038 | good (0.028) |
 
 The usual graph on 100 test rolls (500 points, noise 0.03). Wrong edges and map error: medians over the rolls. My notebook used 8 neighbours and one roll, seed 42, which is not among the test rolls. A good map has a map error of at most 0.1.
 
 ## The repair, by noise
 
-| Noise | My notebook's setting | Usual map, best of ten settings | This tool | Trusted by this tool | Wrong edges removed by hand |
-| --- | --: | --: | --: | --: | --: |
-| 0 | 19 (0.334) | 85 (0.037) | 100 (0.010) | 100, 0 wrong | 100 (0.009) |
-| 0.1 | 17 (0.354) | 81 (0.040) | 100 (0.011) | 100, 0 wrong | 100 (0.011) |
-| 0.3 | 6 (0.384) | 64 (0.053) | 100 (0.020) | 100, 0 wrong | 100 (0.019) |
-| 0.5 | 0 (0.487) | 44 (0.319) | 81 (0.034) | 81, 0 wrong | 100 (0.027) |
-| 1 | 0 (0.612) | 0 (0.609) | 0 (0.613) | 0, 0 wrong | 100 (0.051) |
+| Noise | My notebook's setting | Usual map, best of 23 settings | Both ends must choose, 8 neighbours | This tool | Trusted by this tool | Wrong edges removed by hand |
+| --- | --: | --: | --: | --: | --: | --: |
+| 0 | 19 (0.334) | 92 (0.037) | 99 (0.047) | 100 (0.010) | 100, 0 wrong | 100 (0.009) |
+| 0.1 | 17 (0.354) | 88 (0.040) | 99 (0.046) | 100 (0.011) | 100, 0 wrong | 100 (0.011) |
+| 0.3 | 6 (0.384) | 78 (0.053) | 99 (0.049) | 100 (0.020) | 100, 0 wrong | 100 (0.019) |
+| 0.5 | 0 (0.487) | 57 (0.075) | 93 (0.053) | 81 (0.034) | 81, 0 wrong | 100 (0.027) |
+| 1 | 0 (0.612) | 0 (0.599) | 0 (0.588) | 0 (0.613) | 0, 0 wrong | 100 (0.051) |
 
-Good maps of 100 test rolls with 500 points, and in brackets the median map error of all of them. A good map has a map error of at most 0.1. My notebook's setting: 8 neighbours. Usual map: 5 to 30 neighbours, for each roll the setting with the smallest misfit.
+Good maps of 100 test rolls with 500 points, and in brackets the median map error of all of them. A good map has a map error of at most 0.1. My notebook's setting: 8 neighbours. Usual map: 2 to 24 neighbours, for each roll the number with the smallest misfit. By hand: with the truth, from graphs with 8, 12 and 20 neighbours; the smallest misfit counts.
 
 ## Which repair does the work?
 
-| Noise | Both ends must choose | Plane check | This tool (both) | Cut the busiest edge | This tool on the same rolls as cutting |
-| --- | --: | --: | --: | --: | --: |
-| 0 | 96 of 100 | 100 of 100 | 100 of 100 | 29 of 30 | 30 of 30 |
-| 0.1 | 96 of 100 | 98 of 100 | 100 of 100 | 29 of 30 | 30 of 30 |
-| 0.3 | 95 of 100 | 90 of 100 | 100 of 100 | 26 of 30 | 30 of 30 |
-| 0.5 | 63 of 100 | 45 of 100 | 81 of 100 | 21 of 30 | 24 of 30 |
-| 1 | 0 of 100 | 0 of 100 | 0 of 100 | 0 of 30 | 0 of 30 |
+| Way to make the graph | Graphs | Noise 0 | Noise 0.1 | Noise 0.3 | Noise 0.5 | Noise 1 | Map error | New data: right | New data: wrong |
+| --- | --: | --: | --: | --: | --: | --: | --: | --: | --: |
+| Usual graph, 2 to 24 neighbours | 23 | 70 | 71 | 54 | 30 | 0 | 0.043 | 348 | 2 |
+| All points within a radius, 16 radii | 16 | 100 | 100 | 96 | 66 | 0 | 0.014 | 484 | 8 |
+| Both ends must choose, 2 to 24 neighbours | 23 | 99 | 100 | 98 | 85 | 0 | 0.019 | 482 | 2 |
+| Both ends must choose, 8, 12 or 20 neighbours | 3 | 96 | 96 | 94 | 63 | 0 | 0.025 | 406 | 1 |
+| Plane check, 8, 12 or 20 neighbours | 9 | 100 | 98 | 90 | 45 | 0 | 0.011 | 476 | 4 |
+| This tool | 15 | 100 | 100 | 100 | 81 | 0 | 0.013 | 516 | 4 |
+| Cut the busiest edge | up to 82 | 29 of 30 | 29 of 30 | 26 of 30 | 21 of 30 | 0 of 30 | 0.026 | - | - |
 
-Rolls whose map is good and trusted. A good map has a map error of at most 0.1. Each way alone follows the same rule: a usual graph stays when its map can be trusted, else the best repaired graph that can be trusted is taken. Trusted but wrong, all noise levels together: both ends must choose: 0 of 350; plane check: 0 of 333; this tool (both): 0 of 381; cut the busiest edge: 12 of 117.
+Noise: how many maps of the 100 test rolls are good and trusted; cutting was tried on 30 of them. Map error: median over the rolls with noise up to 0.3. New data: the 2,625 data sets of "When can a map be trusted?", how many trusted maps are right and how many are wrong. Each way chooses among its own graphs only, with the misfit and the limits of this tool. Trusted but wrong on the rolls: all points within a radius, 16 radii: 1 of 363; cut the busiest edge: 12 of 117.
 
 ## Other shapes
 
@@ -69,7 +84,7 @@ Rolls whose map is good and trusted. A good map has a map error of at most 0.1. 
 | Pictures of a house | 50 | 0 | 0 | - | - | - | - |
 | The same with noise | 7 | 5 | 38 | - | - | - | - |
 
-Each shape 50 times, 500 points, noise 0.1 for the surfaces, 0.05 for the noisy pictures. Way error: median, for the best usual graph that this tool tries (before) and for the graph it takes (after). Made worse: way error higher by more than 0.005. A bowl or a tube has no flat map, so every trusted map of one is wrong. For pictures the true ways are not known. Good maps that were not trusted: Swiss roll 0 of 50; S-curve 0 of 50; Roll with a window 0 of 49. How well the two angles can be read from the map (median R2 of a straight-line fit, 1 is exact): pictures of a house: turn 1.00, tilt 0.94; the same with noise: turn 1.00, tilt 0.92.
+Each shape 50 times, 500 points, noise 0.1 for the surfaces, 0.05 for the noisy pictures. Way error: like the map error, but for the ways in the graph and without a change of scale; median, for the best usual graph that this tool tries (before) and for the graph it takes (after). Made worse: way error higher by more than 0.005. A bowl or a tube has no flat map, so every trusted map of one is wrong. For pictures the true ways are not known. Good maps that were shown but not trusted: Swiss roll 0 of 50; S-curve 0 of 50; Roll with a window 0 of 49. How well the two angles can be read from the map (median R2 of a straight-line fit, 1 is exact): pictures of a house: turn 1.00, tilt 0.94; the same with noise: turn 1.00, tilt 0.92.
 
 ## When can a map be trusted?
 
@@ -81,31 +96,31 @@ Each shape 50 times, 500 points, noise 0.1 for the surfaces, 0.05 for the noisy 
 | 500 | 375 | 161 | 136 | 0 of 136 | 143 | 0 of 143 |
 | All | 2625 | 655 | 520 | 4 of 520 | 553 | 4 of 553 |
 
-Runs on test seeds, all shapes and noise levels together. A map is right when its map error is at most 0.1; no map of a bowl or a tube is right. Trusted: misfit at most 0.006, no edge on more than 0.25 of all ways, no links. Misfit alone: trusted by the misfit only.
+Runs on test seeds, all shapes and noise levels together. A map is right when its map error is at most 0.1; no map of a bowl or a tube is right. Trusted: misfit at most 0.006, no edge on more than 25% of all ways, and no extra edges to hold the graph together. Misfit alone: trusted by the misfit only.
 
 ## Size
 
-| Points | Noise | Good maps | Trusted | Map error | Map error, wrong edges removed by hand | Seconds |
-| --: | --: | --: | --: | --: | --: | --: |
-| 250 | 0.3 | 6 of 20 | 7, 1 wrong | 0.596 | 0.024 | 0.5 |
-| 250 | 1 | 0 of 20 | 0, 0 wrong | 0.617 | 0.058 | 0.5 |
-| 500 | 0.3 | 20 of 20 | 20, 0 wrong | 0.019 | 0.019 | 2.1 |
-| 500 | 1 | 0 of 20 | 0, 0 wrong | 0.615 | 0.051 | 1.9 |
-| 1000 | 0.3 | 20 of 20 | 20, 0 wrong | 0.019 | 0.016 | 9.7 |
-| 1000 | 1 | 0 of 20 | 0, 0 wrong | 0.607 | 0.049 | 7.9 |
-| 2000 | 0.3 | 10 of 10 | 10, 0 wrong | 0.016 | 0.015 | 51.3 |
-| 2000 | 1 | 0 of 10 | 0, 0 wrong | 0.604 | 0.046 | 39.4 |
+| Points | Noise | Usual map: good | This tool: good | Trusted | Map error | Map error, wrong edges removed by hand | Seconds |
+| --: | --: | --: | --: | --: | --: | --: | --: |
+| 250 | 0.3 | 0 of 20 | 6 of 20 | 7, 1 wrong | 0.596 | 0.024 | 0.5 |
+| 250 | 1 | 0 of 20 | 0 of 20 | 0, 0 wrong | 0.617 | 0.058 | 0.5 |
+| 500 | 0.3 | 2 of 20 | 20 of 20 | 20, 0 wrong | 0.019 | 0.019 | 2.1 |
+| 500 | 1 | 0 of 20 | 0 of 20 | 0, 0 wrong | 0.615 | 0.051 | 1.9 |
+| 1000 | 0.3 | 17 of 20 | 20 of 20 | 20, 0 wrong | 0.019 | 0.016 | 9.7 |
+| 1000 | 1 | 0 of 20 | 0 of 20 | 0, 0 wrong | 0.607 | 0.049 | 7.9 |
+| 2000 | 0.3 | 10 of 10 | 10 of 10 | 10, 0 wrong | 0.016 | 0.015 | 51.3 |
+| 2000 | 1 | 0 of 10 | 0 of 10 | 0, 0 wrong | 0.604 | 0.046 | 39.4 |
 
-This tool on test rolls. A good map has a map error of at most 0.1. Map errors and seconds: medians over the rolls. Seconds: one call, one process.
+Usual map: the best of 8, 12 or 20 neighbours, by the misfit. All other columns: this tool. A good map has a map error of at most 0.1. Map errors and seconds: medians over the test rolls. Seconds: one call, one process.
 
 ## Other methods
 
-| Method | Best setting for each roll | One setting for all rolls | That setting | Neighbours kept |
+| Method | Best setting for each roll, chosen with the truth | One setting for all rolls | That setting | Neighbours kept |
 | --- | --: | --: | --: | --: |
 | PCA | 0 (0.573) | 0 (0.573) | - | 0.937 |
 | Classical MDS | 0 (0.573) | 0 (0.573) | - | 0.937 |
-| LLE | 0 (0.357) | 0 (0.366) | 6 | 0.947 |
-| Isomap | 12 (0.054) | 12 (0.063) | 6 | 0.997 |
+| LLE | 0 (0.354) | 0 (0.366) | 6 | 0.947 |
+| Isomap | 19 (0.039) | 18 (0.049) | 5 | 0.997 |
 | t-SNE | 0 (0.499) | 0 (0.499) | 5 | 0.996 |
 | UMAP | 0 (0.217) | 0 (0.217) | 15 | 0.997 |
 | This tool (without the truth) | 20 (0.010) | 20 (0.010) | - | 1.000 |
@@ -131,13 +146,13 @@ Handwritten digits, 5 samples beside the notebook's own (not counted in the medi
 
 ## The repair, with the middle half
 
-| Noise | My notebook's setting | Usual map, best of ten settings | This tool | Wrong edges removed by hand |
-| --- | --: | --: | --: | --: |
-| 0 | 0.334 (0.313 to 0.383) | 0.037 (0.029 to 0.053) | 0.010 (0.009 to 0.012) | 0.009 (0.009 to 0.010) |
-| 0.1 | 0.354 (0.316 to 0.389) | 0.040 (0.030 to 0.063) | 0.011 (0.010 to 0.013) | 0.011 (0.010 to 0.012) |
-| 0.3 | 0.384 (0.341 to 0.440) | 0.053 (0.036 to 0.317) | 0.020 (0.018 to 0.022) | 0.019 (0.017 to 0.020) |
-| 0.5 | 0.487 (0.436 to 0.547) | 0.319 (0.052 to 0.365) | 0.034 (0.030 to 0.051) | 0.027 (0.026 to 0.028) |
-| 1 | 0.612 (0.604 to 0.618) | 0.609 (0.600 to 0.619) | 0.613 (0.604 to 0.618) | 0.051 (0.049 to 0.053) |
+| Noise | My notebook's setting | Usual map, best of 23 settings | Both ends must choose, 8 neighbours | This tool | Wrong edges removed by hand |
+| --- | --: | --: | --: | --: | --: |
+| 0 | 0.334 (0.313 to 0.383) | 0.037 (0.029 to 0.053) | 0.047 (0.041 to 0.057) | 0.010 (0.009 to 0.012) | 0.009 (0.009 to 0.010) |
+| 0.1 | 0.354 (0.316 to 0.389) | 0.040 (0.030 to 0.060) | 0.046 (0.041 to 0.058) | 0.011 (0.010 to 0.013) | 0.011 (0.010 to 0.012) |
+| 0.3 | 0.384 (0.341 to 0.440) | 0.053 (0.036 to 0.079) | 0.049 (0.040 to 0.059) | 0.020 (0.018 to 0.022) | 0.019 (0.017 to 0.020) |
+| 0.5 | 0.487 (0.436 to 0.547) | 0.075 (0.051 to 0.183) | 0.053 (0.046 to 0.066) | 0.034 (0.030 to 0.051) | 0.027 (0.026 to 0.028) |
+| 1 | 0.612 (0.604 to 0.618) | 0.599 (0.535 to 0.638) | 0.588 (0.558 to 0.610) | 0.613 (0.604 to 0.618) | 0.051 (0.049 to 0.053) |
 
 Map error: median over the test rolls, and in brackets the middle half. Some graphs cleaned by hand show wrong edges again (noise 1: 84 of 100 rolls, median 2 in each of these): removing edges changes the median edge length, which the definition uses.
 
@@ -191,7 +206,7 @@ Right maps trusted / wrong maps trusted, on 2625 runs of the tuning data. These 
 | Tube | 0.5 | 175 | 0 | 0 | 0 of 0 | 0 | 0 of 0 |
 | Tube | 1 | 175 | 0 | 0 | 0 of 0 | 0 | 0 of 0 |
 
-Runs on test seeds, all numbers of points together. A map is right when its map error is at most 0.1; no map of a bowl or a tube is right. Trusted: misfit at most 0.006, no edge on more than 0.25 of all ways, no links. Misfit alone: trusted by the misfit only.
+Runs on test seeds, all numbers of points together. A map is right when its map error is at most 0.1; no map of a bowl or a tube is right. Trusted: misfit at most 0.006, no edge on more than 25% of all ways, and no extra edges to hold the graph together. Misfit alone: trusted by the misfit only.
 
 ## What the rule does, and what it costs
 
@@ -221,12 +236,12 @@ The rolls that this tool repaired. Edge numbers: medians over these rolls. Share
 
 Noise 0.03:
 
-| Method | Best setting for each roll | One setting for all rolls | That setting | Neighbours kept |
+| Method | Best setting for each roll, chosen with the truth | One setting for all rolls | That setting | Neighbours kept |
 | --- | --: | --: | --: | --: |
 | PCA | 0 (0.573) | 0 (0.573) | - | 0.937 |
 | Classical MDS | 0 (0.573) | 0 (0.573) | - | 0.937 |
-| LLE | 0 (0.357) | 0 (0.366) | 6 | 0.947 |
-| Isomap | 12 (0.054) | 12 (0.063) | 6 | 0.997 |
+| LLE | 0 (0.354) | 0 (0.366) | 6 | 0.947 |
+| Isomap | 19 (0.039) | 18 (0.049) | 5 | 0.997 |
 | t-SNE | 0 (0.499) | 0 (0.499) | 5 | 0.996 |
 | UMAP | 0 (0.217) | 0 (0.217) | 15 | 0.997 |
 | This tool (without the truth) | 20 (0.010) | 20 (0.010) | - | 1.000 |
@@ -235,12 +250,12 @@ This tool said that no map can be trusted on 0 of 20 rolls, and trusted a wrong 
 
 Noise 0.3:
 
-| Method | Best setting for each roll | One setting for all rolls | That setting | Neighbours kept |
+| Method | Best setting for each roll, chosen with the truth | One setting for all rolls | That setting | Neighbours kept |
 | --- | --: | --: | --: | --: |
 | PCA | 0 (0.574) | 0 (0.574) | - | 0.928 |
 | Classical MDS | 0 (0.574) | 0 (0.574) | - | 0.928 |
-| LLE | 0 (0.396) | 0 (0.447) | 6 | 0.939 |
-| Isomap | 9 (0.270) | 9 (0.280) | 6 | 0.983 |
+| LLE | 0 (0.384) | 0 (0.447) | 6 | 0.937 |
+| Isomap | 16 (0.061) | 13 (0.075) | 5 | 0.994 |
 | t-SNE | 0 (0.512) | 0 (0.512) | 5 | 0.996 |
 | UMAP | 0 (0.218) | 0 (0.218) | 15 | 0.997 |
 | This tool (without the truth) | 20 (0.019) | 20 (0.019) | - | 0.999 |

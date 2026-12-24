@@ -3,9 +3,11 @@
 python experiments/report.py [--results results] [--readme README.md] [--check]
 
 A block in the README is a pair of marks, <!-- results:NAME --> and <!-- /results -->, each on its
-own line. Everything between them is written again. --check writes nothing and ends with 1 when
-the README or the summary is not what the CSV files give. A table whose file is missing is left
-out (in the README: left as it is), the rest is made, and the command ends with 1.
+own line. Everything between them is written again. The project's README is only filled from the
+project's own results: for another folder name a file with --readme, or only its summary is written.
+--check writes nothing and ends with 1 when the README or the summary is not what the CSV files
+give. A table whose file is missing is left out (in the README: left as it is), the rest is made,
+and the command ends with 1.
 
 Every number in a table is a count of rolls or a median over rolls.
 """
@@ -23,17 +25,21 @@ import numpy as np
 PROJECT = Path(__file__).resolve().parent.parent
 sys.path.append(str(PROJECT / "src"))  # the experiment modules import the package
 
-from common import NOTEBOOK_SEED, TUNING_SEEDS, N, decide  # noqa: E402
+import repair  # noqa: E402
+import simple  # noqa: E402
+from common import NOTEBOOK_SEED, TUNING_SEEDS, N, best_of, decide  # noqa: E402
 from limits import FITS_TRIED, THREADS_TRIED, choose_limits, is_right, runs_of, try_limits  # noqa: E402
-from unroll.repair import FITS, THREAD  # noqa: E402
+from unroll.repair import FITS, KS, LIMITS, THREAD  # noqa: E402
 
 MARK = re.compile(r"(<!-- results:(\S+?) -->\n)(.*?)(<!-- /results -->)", re.DOTALL)
 GOOD = 0.1  # a map is good when its map error is at most this
 SAME = 0.005  # errors closer than this count as equal
+LITTLE_NOISE = 0.3  # up to here the text says "little noise"
 NOTEBOOK_K = 8
 ROLES = {
     "notebook": "My notebook's setting",
-    "usual": "Usual map, best of ten settings",
+    "usual": f"Usual map, best of {len(simple.KS)} settings",
+    "both": f"Both ends must choose, {NOTEBOOK_K} neighbours",
     "tool": "This tool",
     "hand": "Wrong edges removed by hand",
 }
@@ -190,7 +196,9 @@ def one_edge_block(folder):
     noise = importlib.import_module("one_edge").NOISE
     return table(header, rows, words=0) + under(
         f"Counted on {rolls} test rolls ({N} points, noise {noise:g}).",
-        "Each starts from a graph without wrong edges, then gets some back.",
+        "First all wrong edges were removed from the usual graph with "
+        f"{importlib.import_module('one_edge').K} neighbours, with the truth at hand. Then some "
+        "were put back.",
         "A roll with too few wrong edges to put back is left out of that row."
         if any(len(here) < rolls for here in groups.values())
         else "",
@@ -215,16 +223,6 @@ def luck_rows(folder):
             f"{noise:g}"
         )
     return rolls, own
-
-
-def usual_maps(folder):
-    """{(noise, seed): the usual map}: the plain graph with the smallest misfit of all k."""
-    found = {}
-    for row in test_rows(folder, "luck.csv"):
-        key = row["noise"], row["seed"]
-        if key not in found or row["misfit"] < found[key]["misfit"]:
-            found[key] = row
-    return found
 
 
 def luck_line(label, picked, own):
@@ -272,33 +270,41 @@ def is_candidate(row):
 
 
 def roles(run):
-    """The four graphs of one run that the tables compare."""
+    """The graphs of one run that the tables compare."""
+    with_8 = {r["repair"]: r for r in run if r.get("k") == NOTEBOOK_K}
     return {
-        "notebook": next(r for r in run if r["repair"] == "plain" and r["k"] == NOTEBOOK_K),
+        "notebook": with_8["plain"],
         "usual": next(r for r in run if r["repair"] == "usual"),
+        "both": with_8["mutual"],
         "tool": next(r for r in run if r["chosen"] == 1),
         # As the tool would: of the graphs cleaned with the truth, the smallest misfit.
         "hand": min((r for r in run if r["repair"] == "truth"), key=lambda r: r["misfit"]),
     }
 
 
+def simple_rows(folder, way, flag):
+    """{(shape, n, noise, seed): the graph of one simple way}, "smallest" misfit or "chosen"."""
+    rows = [r for r in test_rows(folder, "simple.csv") if r["way"] == way and r[flag] == 1]
+    return {(r["shape"], r["n"], r["noise"], r["seed"]): r for r in rows}
+
+
 def repair_runs(folder):
-    """{noise: {seed: all rows of that run}}. The usual map of the same roll comes from luck.csv.
+    """{noise: {seed: all rows of that run}}. The usual map of each roll comes from simple.csv.
 
     The tool itself only tries three usual graphs. To compare with these would be unfair: the usual
-    map gets ten settings, and the best of them for each roll.
+    map gets many settings, and for each roll the one with the smallest misfit.
     """
-    usual = usual_maps(folder)
+    usual, n = simple_rows(folder, "usual", "smallest"), points_used(folder, "repair")
     found = {}
     for noise, rows in grouped(test_rows(folder, "repair.csv"), "noise").items():
         found[noise] = grouped(rows, "seed")
         for seed, run in found[noise].items():
-            if (noise, seed) not in usual:
+            if ("roll", n, noise, seed) not in usual:
                 raise ReportError(
-                    f"luck.csv lacks seed {seed} at noise {noise:g}, which repair.csv has. "
-                    "Make both again with: python experiments/run.py --only luck,repair"
+                    f"simple.csv lacks seed {seed} at noise {noise:g}, which repair.csv has. "
+                    "Make both again with: python experiments/run.py --only repair,simple"
                 )
-            run.append(usual[noise, seed] | {"repair": "usual", "chosen": 0})
+            run.append(usual["roll", n, noise, seed] | {"repair": "usual", "chosen": 0})
     return found
 
 
@@ -343,6 +349,7 @@ def repair_block(folder):
                 f"{noise:g}",
                 cells["notebook"],
                 cells["usual"],
+                cells["both"],
                 cells["tool"],
                 trusted_and_wrong(tool),
                 cells["hand"],
@@ -352,72 +359,115 @@ def repair_block(folder):
         "Noise",
         ROLES["notebook"],
         ROLES["usual"],
+        ROLES["both"],
         ROLES["tool"],
         "Trusted by this tool",
         ROLES["hand"],
     ]
-    ks = sorted({row["k"] for row in test_rows(folder, "luck.csv")})
     return table(header, rows) + under(
         f"Good maps of {same_number(runs.values())} test rolls with "
         f"{points_used(folder, 'repair')} points, and in brackets the median map error of all of "
         f"them. {GOOD_RULE}",
-        f"My notebook's setting: {NOTEBOOK_K} neighbours. Usual map: {ks[0]} to {ks[-1]} "
-        "neighbours, for each roll the setting with the smallest misfit.",
+        f"My notebook's setting: {NOTEBOOK_K} neighbours. Usual map: {simple.KS[0]} to "
+        f"{simple.KS[-1]} neighbours, for each roll the number with the smallest misfit. By hand: "
+        f"with the truth, from graphs with {', '.join(map(str, KS[:-1]))} and {KS[-1]} "
+        "neighbours; the smallest misfit counts.",
     )
 
 
-# Which repair does the work?
+# Is there something simpler, and which part does the work?
 
-WAYS = {
-    "mutual": "Both ends must choose",
-    "plane": "Plane check",
-    "tool": "This tool (both)",
-    "cut": "Cut the busiest edge",
+_SETTINGS = f"{simple.KS[0]} to {simple.KS[-1]} neighbours"
+_OWN = f"{', '.join(map(str, KS[:-1]))} or {KS[-1]} neighbours"
+WAYS = {  # name: (label, number of graphs)
+    "usual": (f"Usual graph, {_SETTINGS}", len(simple.KS)),
+    "radius": (f"All points within a radius, {len(simple.RADII)} radii", len(simple.RADII)),
+    "both": (f"Both ends must choose, {_SETTINGS}", len(simple.KS)),
+    "mutual": (f"Both ends must choose, {_OWN}", len(KS)),
+    "plane": (f"Plane check, {_OWN}", len(KS) * len(LIMITS)),
+    "tool": ("This tool", len(KS) * (2 + len(LIMITS))),
+    # Each start and the graph after each cut.
+    "cut": ("Cut the busiest edge", f"up to {len(repair.CUT_KS) * (repair.MOST_CUTS + 1)}"),
 }
 
 
-def alone(run, way):
-    """The rule of unroll with one kind of repair only. None: this run does not have it."""
-    if not any(r["repair"].startswith(way) for r in run):
-        return None
-    return decide([r for r in run if r["repair"] == "plain" or r["repair"].startswith(way)])
+def choice(run, way):
+    """(row, trusted): what the rule takes when it has the graphs of one way only.
 
-
-def way_results(runs, way):
-    """{seed: (row, answer)} for the runs that have this way; "tool" is the tool itself."""
+    None: the run has no graph of this way.
+    """
     if way == "tool":
-        tool = {seed: roles(run)["tool"] for seed, run in runs.items()}
-        return {seed: (row, row["answer"]) for seed, row in tool.items()}
-    found = {seed: alone(run, way) for seed, run in runs.items()}
-    return {seed: result for seed, result in found.items() if result is not None}
+        row, answer = decide([r for r in run if is_candidate(r)])
+        return row, answer != "no map"
+    own = [r for r in run if r["repair"].startswith(way)]
+    return best_of(own) if own else None
 
 
-def good_and_trusted(results):
-    count = sum(answer != "no map" and is_good(row["map_error"]) for row, answer in results)
-    return of(count, len(results))
+def way_on_rolls(folder, way):
+    """{noise: [(row, trusted)]} on the rolls of repair.csv."""
+    runs, n = repair_runs(folder), points_used(folder, "repair")
+    if way in ("usual", "radius", "both"):
+        rows = simple_rows(folder, way, "chosen")
+        found = {x: [rows["roll", n, x, seed] for seed in here] for x, here in runs.items()}
+        return {x: [(row, row["trusted"] == 1) for row in here] for x, here in found.items()}
+    found = {x: [choice(run, way) for run in here.values()] for x, here in runs.items()}
+    return {x: [pair for pair in here if pair is not None] for x, here in found.items()}
+
+
+def way_on_new_data(folder, way):
+    """[(row, trusted)] on the runs of trust.csv; empty when the way was not tried there."""
+    runs = runs_of(test_rows(folder, "trust.csv"))
+    if way in ("usual", "radius", "both"):
+        rows = simple_rows(folder, way, "chosen")
+        found = [rows[r["shape"], r["n"], r["noise"], r["seed"]] for r, *_ in runs]
+        return [(row, row["trusted"] == 1) for row in found]
+    # The file has every graph that could be trusted. A run without one of this way has no map.
+    return [pair for pair in (choice(run, way) for run in runs) if pair is not None]
+
+
+def right_and_wrong(pairs):
+    """Of the maps that are trusted."""
+    right = [is_right(row) for row, trusted in pairs if trusted]
+    return sum(right), len(right) - sum(right)
 
 
 def ways_block(folder):
-    runs = repair_runs(folder)
-    rows, every = [], {way: [] for way in WAYS}
-    for noise, here in runs.items():
-        found = {way: way_results(here, way) for way in WAYS}
-        for way, results in found.items():
-            every[way] += [row | {"answer": answer} for row, answer in results.values()]
-        on_cut_rolls = {seed: found["tool"][seed] for seed in found["cut"]}
-        cells = [good_and_trusted(x.values()) for x in (*found.values(), on_cut_rolls)]
-        rows.append([f"{noise:g}", *cells])
-    wrong = []
-    for way, name in WAYS.items():
-        trusted = [r for r in every[way] if r["answer"] != "no map"]
-        bad = sum(not is_good(r["map_error"]) for r in trusted)
-        wrong.append(f"{name.lower()}: {of(bad, len(trusted))}")
-    header = ["Noise", *WAYS.values(), "This tool on the same rolls as cutting"]
+    rows, wrong = [], []
+    for way, (label, graphs) in WAYS.items():
+        rolls = way_on_rolls(folder, way)
+        most = max(map(len, way_on_rolls(folder, "tool").values()))
+        counts = {noise: right_and_wrong(pairs) for noise, pairs in rolls.items()}
+        cells = [
+            right if len(rolls[noise]) == most else of(right, len(rolls[noise]))
+            for noise, (right, _) in counts.items()
+        ]
+        little = [
+            row["map_error"] for x, pairs in rolls.items() if x <= LITTLE_NOISE for row, _ in pairs
+        ]
+        new = ("-", "-") if way == "cut" else right_and_wrong(way_on_new_data(folder, way))
+        rows.append([label, graphs, *cells, middle(little), *new])
+        bad = sum(wrong_ for _, wrong_ in counts.values())
+        if bad:
+            wrong.append(
+                f"{label[0].lower()}{label[1:]}: {of(bad, sum(map(sum, counts.values())))}"
+            )
+    header = [
+        "Way to make the graph",
+        "Graphs",
+        *(f"Noise {noise:g}" for noise in rolls),
+        "Map error",
+        "New data: right",
+        "New data: wrong",
+    ]
+    runs = len(runs_of(test_rows(folder, "trust.csv")))
+    cut = max(map(len, way_on_rolls(folder, "cut").values()))
     return table(header, rows) + under(
-        f"Rolls whose map is good and trusted. {GOOD_RULE}",
-        "Each way alone follows the same rule: a usual graph stays when its map can be trusted, "
-        "else the best repaired graph that can be trusted is taken.",
-        f"Trusted but wrong, all noise levels together: {'; '.join(wrong)}.",
+        f"Noise: how many maps of the {most} test rolls are good and trusted; cutting was tried "
+        f"on {cut} of them. Map error: median over the rolls with noise up to {LITTLE_NOISE}. New "
+        f'data: the {runs:,} data sets of "When can a map be trusted?", how many trusted maps are '
+        "right and how many are wrong.",
+        "Each way chooses among its own graphs only, with the misfit and the limits of this tool.",
+        "Trusted but wrong on the rolls: " + ("; ".join(wrong) if wrong else "no map") + ".",
     )
 
 
@@ -479,7 +529,7 @@ def refused_good(found):
         good = [r for r in chosen if is_good(r["map_error"])]
         refused = sum(r["answer"] == "no map" for r in good)
         parts.append(f"{shape_label(name, noise)} {of(refused, len(good))}")
-    return f"Good maps that were not trusted: {'; '.join(parts)}." if parts else ""
+    return f"Good maps that were shown but not trusted: {'; '.join(parts)}." if parts else ""
 
 
 def pictures_note(found):
@@ -520,8 +570,9 @@ def shapes_block(folder):
     return table(header, rows) + under(
         f"Each shape {same_number(found.values())} times, {points_used(folder, 'shapes')} points, "
         f"{level}.",
-        "Way error: median, for the best usual graph that this tool tries (before) and for the "
-        f"graph it takes (after). Made worse: way error higher by more than {SAME}.",
+        "Way error: like the map error, but for the ways in the graph and without a change of "
+        "scale; median, for the best usual graph that this tool tries (before) and for the graph "
+        f"it takes (after). Made worse: way error higher by more than {SAME}.",
         "A bowl or a tube has no flat map, so every trusted map of one is wrong. For pictures the "
         "true ways are not known.",
         refused_good(found),
@@ -556,8 +607,8 @@ TRUST_HEADER = [
 ]
 TRUST_NOTE = (
     f"A map is right when its map error is at most {GOOD}; no map of a bowl or a tube is right.",
-    f"Trusted: misfit at most {FITS}, no edge on more than {THREAD:g} of all ways, no links.",
-    "Misfit alone: trusted by the misfit only.",
+    f"Trusted: misfit at most {FITS}, no edge on more than {THREAD:.0%} of all ways, and no extra "
+    "edges to hold the graph together. Misfit alone: trusted by the misfit only.",
 )
 
 
@@ -592,6 +643,7 @@ def size_block(folder):
     for n, of_size in grouped(test_rows(folder, "size.csv"), "n").items():
         for noise, here in grouped(of_size, "noise").items():
             tool = [r for r in here if r["graph"] == "chosen"]
+            usual = [r["map_error"] for r in here if r["graph"] == "plain"]
             truth = grouped([r for r in here if r["graph"] == "truth"], "seed").values()
             hand = [min(rows, key=lambda r: r["misfit"]) for rows in truth]
             found = [r["map_error"] for r in tool]
@@ -599,6 +651,7 @@ def size_block(folder):
                 [
                     n,
                     f"{noise:g}",
+                    good_maps(usual),
                     good_maps(found),
                     trusted_and_wrong(tool),
                     middle(found),
@@ -609,15 +662,16 @@ def size_block(folder):
     header = [
         "Points",
         "Noise",
-        "Good maps",
+        "Usual map: good",
+        "This tool: good",
         "Trusted",
         "Map error",
         "Map error, wrong edges removed by hand",
         "Seconds",
     ]
     return table(header, body, words=0) + under(
-        f"This tool on test rolls. {GOOD_RULE} Map errors and seconds: medians over the rolls.",
-        "Seconds: one call, one process.",
+        f"Usual map: the best of {_OWN}, by the misfit. All other columns: this tool. {GOOD_RULE} "
+        "Map errors and seconds: medians over the test rolls. Seconds: one call, one process.",
     )
 
 
@@ -666,7 +720,7 @@ def method_line(method, rows):
 def methods_table(methods):
     header = [
         "Method",
-        "Best setting for each roll",
+        "Best setting for each roll, chosen with the truth",
         "One setting for all rolls",
         "That setting",
         "Neighbours kept",
@@ -968,9 +1022,12 @@ def fill(text, folder, missing):
 def parse(argv):
     parser = argparse.ArgumentParser(description="Tables from the CSV files of the experiments.")
     parser.add_argument("--results", type=Path, default=PROJECT / "results")
-    parser.add_argument("--readme", type=Path, default=PROJECT / "README.md")
+    parser.add_argument("--readme", type=Path, help="README.md for the project's own results")
     parser.add_argument("--check", action="store_true", help="write nothing; 1 if out of date")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.readme is None and args.results.resolve() == PROJECT / "results":
+        args.readme = PROJECT / "README.md"
+    return args
 
 
 def write(path, text):
@@ -992,7 +1049,7 @@ def main(argv=None):
         if not args.results.is_dir():
             raise ReportError(f"there is no folder {args.results.name}")
         readme, changed = None, []
-        if args.readme.exists():
+        if args.readme is not None and args.readme.exists():
             readme, changed = fill(args.readme.read_text(encoding="utf-8"), args.results, missing)
     except ReportError as error:
         print(error, file=sys.stderr)

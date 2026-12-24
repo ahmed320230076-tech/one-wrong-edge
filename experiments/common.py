@@ -78,28 +78,31 @@ def _order(row, fits, thread):
     return not trusted, misfit_
 
 
-def decide(rows, fits=FITS, thread=THREAD):
-    """The rule of unroll on the lines of one run, with any limits. Returns (line, answer).
+def best_of(rows, fits=FITS, thread=THREAD):
+    """The line that the rule prefers, and whether its map can be trusted.
 
     The values may be text, as they come from a CSV file.
     """
+    best = min(rows, key=lambda row: _order(row, fits, thread))
+    return best, not _order(best, fits, thread)[0]
 
-    def order(row):
-        return _order(row, fits, thread)
 
-    usual = min((row for row in rows if row["repair"] == "plain"), key=order)
-    if not order(usual)[0]:
+def decide(rows, fits=FITS, thread=THREAD):
+    """The rule of unroll on the lines of one run, with any limits. Returns (line, answer)."""
+    usual, trusted = best_of([row for row in rows if row["repair"] == "plain"], fits, thread)
+    if trusted:
         return usual, "fits"
-    repaired = min((row for row in rows if row["repair"] != "plain"), key=order, default=None)
-    if repaired is not None and not order(repaired)[0]:
-        return repaired, "repaired"
+    others = [row for row in rows if row["repair"] != "plain"]
+    if others:
+        repaired, trusted = best_of(others, fits, thread)
+        if trusted:
+            return repaired, "repaired"
     return usual, "no map"
 
 
 def mark_choice(rows):
     """Add to the lines of one run: which is the usual map, which one the rule takes, its answer."""
-    plains = [row for row in rows if row["repair"] == "plain"]
-    usual = min(plains, key=lambda row: _order(row, FITS, THREAD))
+    usual, _ = best_of([row for row in rows if row["repair"] == "plain"])
     chosen, answer = decide(rows)
     for row in rows:
         row.update(usual=int(row is usual), chosen=int(row is chosen), answer=answer)

@@ -37,6 +37,7 @@ EXPERIMENTS = (
     "repair",
     "limits",
     "trust",
+    "simple",
     "shapes",
     "methods",
     "digits",

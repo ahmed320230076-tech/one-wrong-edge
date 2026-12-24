@@ -11,11 +11,10 @@ from matplotlib.text import Text
 from PIL import Image
 
 import figures
-import luck
-import repair
 import report
 import run
 import shapes
+import simple
 
 # Hand-made files.
 
@@ -72,7 +71,7 @@ def repair_rows():
     noisy = one_run("no map", [  # a right map was there, but it could not be trusted
         graph(n, 1000, "plain", 8, 0.6, 0.1, usual=1, chosen=1),
         graph(n, 1000, "mutual", 8, 0.07, 0.02),
-        graph(n, 1000, "plane", 8, 0.4, 0.3),
+        graph(n, 1000, "plane", 8, 0.09, 0.3),
         *hand(n, 1000),
         graph(n, 1000, "cut", 8, 0.05, 0.05),
     ]) + one_run("no map", [  # a good map that was refused
@@ -96,19 +95,49 @@ def luck_rows():
         (0.03, 1000): ((0, 0.05, 0.004), (2, 0.36, 0.15), (13, 0.48, 0.26)),
         (0.03, 1001): ((3, 0.31, 0.04), (0, 0.03, 0.001), (4, 0.02, 0.002)),
         (0.03, 1002): ((0, 0.06, 0.001), (1, 0.05, 0.003), (9, 0.5, 0.3)),
-        # The opponents of the repair: 0.25, 0.03 and 0.09, then 0.55, 0.08 and 0.45.
-        (0.1, 1000): ((1, 0.25, 0.02), (4, 0.40, 0.05), (9, 0.35, 0.06)),
-        (0.1, 1001): ((0, 0.06, 0.003), (0, 0.03, 0.001), (8, 0.3, 0.1)),
-        (0.1, 1002): ((0, 0.09, 0.004), (5, 0.60, 0.1), (9, 0.5, 0.2)),
-        (0.5, 1000): ((2, 0.55, 0.05), (9, 0.6, 0.1), (20, 0.65, 0.3)),
-        (0.5, 1001): ((3, 0.3, 0.02), (0, 0.08, 0.01), (20, 0.4, 0.2)),
-        (0.5, 1002): ((3, 0.45, 0.04), (9, 0.5, 0.2), (20, 0.02, 0.3)),
     }
     return [
         (noise, seed, k, wrong, 1, error, misfit)
         for (noise, seed), lines in cases.items()
         for k, (wrong, error, misfit) in zip((5, 8, 10), lines)
     ]
+
+
+def simple_rows(n=500):
+    """The graphs of the simple ways: (misfit, map error, trusted) for seeds 1000, 1001, ..."""
+    rolls = {
+        # The opponents of the repair: 0.25, 0.03 and 0.09, then 0.55, 0.08 and 0.45.
+        ("usual", 0.1): ((0.02, 0.25, 0), (0.001, 0.03, 1), (0.004, 0.09, 0)),
+        ("usual", 0.5): ((0.05, 0.55, 0), (0.01, 0.08, 0), (0.04, 0.45, 0)),
+        ("both", 0.1): ((0.002, 0.05, 1), (0.003, 0.02, 1), (0.004, 0.04, 1)),
+        ("both", 0.5): ((0.005, 0.06, 1), (0.02, 0.3, 0), (0.003, 0.04, 1)),
+        ("radius", 0.1): ((0.001, 0.03, 1), (0.002, 0.01, 1), (0.02, 0.5, 0)),
+        ("radius", 0.5): ((0.05, 0.4, 0),) * 3,
+    }
+    # The runs of trust_rows: rolls with 100 points (seeds 1000 and 1001), 200 points, a bowl.
+    new = {
+        "usual": ((0.003, 0.05, 1), (0.2, 0.6, 0), (0.2, 0.6, 0), (0.004, None, 1)),
+        "both": ((0.003, 0.05, 1), (0.004, 0.3, 1), (0.005, 0.02, 1), (0.02, None, 0)),
+        "radius": ((0.2, 0.6, 0),) * 3 + ((0.02, None, 0),),
+    }
+    runs = (("roll", 100, 1000), ("roll", 100, 1001), ("roll", 200, 1000), ("bowl", 200, 1000))
+
+    def row(shape, n, noise, seed, way, setting, found, smallest=1, chosen=1):
+        misfit, error, trusted = found
+        return (shape, n, noise, seed, way, setting, 0, misfit, 0.1, trusted, error, smallest,
+                chosen)  # fmt: skip
+
+    rows = []
+    for (way, noise), three in rolls.items():
+        for seed, found in zip((1000, 1001, 1002), three):
+            # This one hangs on one edge. The rule takes another map instead, which is wrong.
+            other = (way, noise, seed) == ("usual", 0.1, 1002)
+            rows.append(row("roll", n, noise, seed, way, 5, found, chosen=int(not other)))
+            if other:
+                rows.append(row("roll", n, noise, seed, way, 6, (0.005, 0.2, 1), smallest=0))
+    for way, four in new.items():
+        rows += [row(s, size, 0.1, seed, way, 8, f) for (s, size, seed), f in zip(runs, four)]
+    return rows
 
 
 def one_edge_rows():
@@ -202,7 +231,7 @@ def digits_rows():
     misfits = {42: (0.9, 0.31), 1000: (0.6, 0.3), 1001: (0.5, 0.2), 1002: (0.9, 0.4)}
     rows = []
     for seed, values in misfits.items():
-        answer = "repaired" if seed == 1002 else "no map"
+        answer = {42: "fits", 1002: "repaired"}.get(seed, "no map")
         for dims, value in enumerate(values, 1):
             rows.append((seed, "unroll", 8, "plain", answer, dims, value, 0.9, 0.9))
             rows.append((seed, "isomap", 6, "plain", None, dims, value / 2, 0.9, 0.9))
@@ -221,6 +250,7 @@ def fill_folder(folder):
         ("repair", repair_rows()),
         ("limits", limits_rows()),
         ("trust", trust_rows()),
+        ("simple", simple_rows()),
         ("shapes", shapes_rows()),
         ("size", size_rows()),
         ("methods", methods_rows()),
@@ -258,7 +288,7 @@ def test_one_edge(results):
 
 
 def test_luck(results):
-    block = report.luck_block(results)  # only the notebook's noise, 0.03
+    block = report.luck_block(results)
     assert cells(block) == [
         ["5", "0", "2 of 3", "0.060", "not good (0.200)"],
         ["8", "1", "2 of 3", "0.050", "good (0.028)"],
@@ -269,19 +299,18 @@ def test_luck(results):
     assert "on 3 test rolls (500 points, noise 0.03)" in block
 
 
-def test_the_usual_map_really_gets_ten_settings():
-    assert len(luck.KS) == 10 and "ten settings" in report.ROLES["usual"]
-    assert set(repair.NOISES) < set(luck.noises(False))
-    assert set(repair.QUICK_NOISES) < set(luck.noises(True))
+def test_the_usual_map_really_gets_so_many_settings():
+    assert f"best of {len(simple.KS)} settings" in report.ROLES["usual"]
+    assert len(simple.KS) == 23 and simple.KS[0] == 2
 
 
 def test_repair(results):
     block = report.repair_block(results)
     assert cells(block) == [
-        ["0.1", "1 (0.400)", "2 (0.090)", "2 (0.050)", "3, 1 wrong", "2 (0.040)"],
-        ["0.5", "1 (0.500)", "1 (0.450)", "2 (0.080)", "1, 0 wrong", "3 (0.020)"],
+        ["0.1", "1 (0.400)", "2 (0.090)", "1 (0.200)", "2 (0.050)", "3, 1 wrong", "2 (0.040)"],
+        ["0.5", "1 (0.500)", "1 (0.450)", "2 (0.070)", "2 (0.080)", "1, 0 wrong", "3 (0.020)"],
     ]
-    assert "Good maps of 3 test rolls" in block and "5 to 10 neighbours" in block
+    assert "Good maps of 3 test rolls" in block and "2 to 24 neighbours" in block
     half = report.middle_half(results)
     assert cells(half)[0][1] == "0.400 (0.215 to 0.500)"
     assert "wrong edges again (noise 0.1: 1 of 3 rolls, median 3 in each of these)" in half
@@ -289,25 +318,40 @@ def test_repair(results):
 
 def test_a_roll_without_its_usual_map_is_an_error(results):
     add_seed(results, "repair.csv", "1000", "1003")
-    with pytest.raises(report.ReportError, match="luck.csv lacks seed 1003"):
+    with pytest.raises(report.ReportError, match="simple.csv lacks seed 1003"):
         report.repair_block(results)
 
 
 def test_every_noise_level_needs_the_same_rolls(results):
-    add_seed(results, "luck.csv", "1000", "1003")
+    add_seed(results, "simple.csv", "1000", "1003")
     add_seed(results, "repair.csv", "1000", "1003", noise="0.100000")
     with pytest.raises(report.ReportError, match=r"same number of rolls everywhere: \[3, 4\]"):
         report.repair_block(results)
 
 
 def test_ways(results):
+    # Good and trusted at noise 0.1 and 0.5, map error at noise 0.1, right and wrong on new data.
     block = report.ways_block(results)
-    assert "| This tool on the same rolls as cutting |" in block
+    own = "8, 12 or 20 neighbours"
     assert cells(block) == [
-        ["0.1", "2 of 3", "2 of 3", "2 of 3", "2 of 2", "2 of 2"],
-        ["0.5", "1 of 3", "0 of 3", "1 of 3", "0 of 2", "0 of 2"],
+        ["Usual graph, 2 to 24 neighbours", "23", "1", "0", "0.200", "1", "1"],
+        ["All points within a radius, 16 radii", "16", "2", "0", "0.030", "0", "0"],
+        ["Both ends must choose, 2 to 24 neighbours", "23", "3", "2", "0.040", "2", "1"],
+        [f"Both ends must choose, {own}", "3", "1", "1", "0.200", "0", "0"],
+        [f"Plane check, {own}", "9", "2", "0", "0.080", "0", "0"],
+        ["This tool", "15", "2", "1", "0.050", "1", "1"],
+        ["Cut the busiest edge", "up to 82", "2 of 2", "0 of 2", "0.045", "-", "-"],
     ]
-    assert "plane check: 1 of 3" in block and "this tool (both): 1 of 4" in block
+    assert "the 4 data sets of" in block and "tried on 2 of them" in block
+    wrong = block.split("Trusted but wrong on the rolls: ")[1]
+    assert "usual graph, 2 to 24 neighbours: 1 of 2; both ends must choose, 8" in wrong
+    assert "plane check, 8, 12 or 20 neighbours: 1 of 3; this tool: 1 of 4." in wrong
+
+
+def test_new_data_have_the_same_numbers_in_both_tables(results):
+    everything = cells(report.trust_block(results))[-1]
+    right, wrong = report.right_and_wrong(report.way_on_new_data(results, "tool"))
+    assert (str(right + wrong), f"{wrong} of {right + wrong}") == (everything[3], everything[4])
 
 
 def test_shapes(results):
@@ -320,6 +364,18 @@ def test_shapes(results):
     ]
     assert "Each shape 3 times" in block and "not trusted: Swiss roll 1 of 2." in block
     assert "pictures of a house: turn 0.98, tilt 0.90; the same with noise: turn 0.96" in block
+
+
+def test_made_worse_needs_more_than_a_hair():
+    def run_(before, after):
+        common = {"map_error": 0.05, "answer": "repaired"}
+        return [
+            common | {"usual": 1, "chosen": 0, "way_error": before},
+            common | {"usual": 0, "chosen": 1, "way_error": after},
+        ]
+
+    runs = {1000: run_(0.02, 0.024), 1001: run_(0.02, 0.026), 1002: run_(0.4, 0.02)}
+    assert report.shape_line("roll", 0.1, runs)[-1] == 1
 
 
 def test_trust(results):
@@ -340,8 +396,8 @@ def test_the_limits(results):
 
 def test_size(results):
     assert cells(report.size_block(results)) == [
-        ["250", "0.3", "3 of 3", "2, 0 wrong", "0.050", "0.020", "2.0"],
-        ["500", "1", "0 of 1", "0, 0 wrong", "0.600", "0.020", "4.0"],
+        ["250", "0.3", "1 of 3", "3 of 3", "2, 0 wrong", "0.050", "0.020", "2.0"],
+        ["500", "1", "0 of 1", "0 of 1", "0, 0 wrong", "0.600", "0.020", "4.0"],
     ]
 
 
@@ -365,7 +421,8 @@ def test_digits(results):
     block = report.digits_block(results)
     assert cells(block) == [["1", "0.6000", "0.9000"], ["2", "0.3000", "0.3100"]]
     assert "3 samples" in block and "no map can be trusted: 2 of 3" in block
-    assert "repaired: 1 of 3" in block
+    assert "repaired: 1 of 3" in block and "nothing to repair: 0 of 3" in block
+    assert "On the notebook's sample: nothing to repair." in block
 
 
 def test_the_rule_and_what_it_costs(results):
@@ -413,9 +470,26 @@ def test_the_blocks_are_filled_and_checked(results, readme, capsys):
     capsys.readouterr()
     assert command(results, readme, "--check") == 0
     assert capsys.readouterr().err == ""
+    # One number of the README changed by hand, the summary is right.
+    readme.write_text(text.replace("| 1 | 0 of 3 |", "| 1 | 3 of 3 |"), encoding="utf-8")
+    assert command(results, readme, "--check") == 1
+    assert "the README block one_edge." in capsys.readouterr().err
+    readme.write_text(text, encoding="utf-8")
     (results / "summary.md").write_text("old\n", encoding="utf-8")
     assert command(results, readme, "--check") == 1
     assert "summary.md" in capsys.readouterr().err
+
+
+def test_other_results_never_get_into_the_projects_readme(results):
+    ours = report.PROJECT / "README.md"
+    assert report.parse([]).readme == ours
+    assert (
+        report.parse(["--results", str(report.PROJECT / "tests" / ".." / "results")]).readme == ours
+    )
+    assert report.parse(["--results", str(results)]).readme is None
+    before = ours.read_bytes()
+    assert report.main(["--results", str(results)]) == 0
+    assert ours.read_bytes() == before and (results / "summary.md").exists()
 
 
 def test_a_missing_file_leaves_its_block_and_makes_the_rest(results, readme, capsys):
@@ -508,12 +582,15 @@ def drawable(tmp_path_factory):
     Its usual map is bad with 5 neighbours too (map error 0.33).
     """
     folder = fill_folder(tmp_path_factory.mktemp("figures") / "results")
-    for name, rows in (("repair", repair_rows()), ("luck", luck_rows())):
-        rows = [[row[0], 3000 if row[1] == 1000 else row[1], *row[2:]] for row in rows]
+    for name, rows, place in (("repair", repair_rows(), 1), ("simple", simple_rows(250), 3)):
+        rows = [
+            [*row[:place], 3000 if row[place] == 1000 else row[place], *row[place + 1 :]]
+            for row in rows
+        ]
         write(folder, name, rows)
     pictures = shape_row("pictures", 0.0, 3000, None, None, True, True, "fits", 0.993655, 0.943189)
     write(folder, "shapes", [pictures])
-    setup = {name: {"quick": True} for name in ("repair", "shapes")}
+    setup = {name: {"quick": True} for name in ("repair", "shapes", "simple")}
     (folder / "setup.json").write_text(json.dumps(setup), encoding="utf-8")
     return folder
 
@@ -541,6 +618,8 @@ def test_every_figure_is_written_readable_and_the_same_twice(drawable, monkeypat
     monkeypatch.setattr(figures, "png", checked_png)
     assert figures.main(["--results", str(drawable)]) == 0
     assert len(checked) == len(NAMES)
+    said = " ".join(text.get_text() for text in checked[-1].texts)
+    assert "The tool says: this map can be trusted." in said  # the pictures of the house
     paths = sorted((drawable / "figures").iterdir())
     assert [path.stem for path in paths] == NAMES
     first = [path.read_bytes() for path in paths]
@@ -597,10 +676,13 @@ def test_the_figures_show_the_right_numbers(results):
     one = draw(figures.one_edge_figure, results)
     assert marks(one)["median"] == pytest.approx([0.02, 0.3, 0.4])
     assert "from 0.02 to 0.30" in title(one)
+    assert [text.get_text() for text in one.axes[0].texts][:3] == ["0.02", "0.30", "0.40"]
 
     noise = draw(figures.repair_figure, results)
-    assert marks(noise) == {"notebook": [1, 1], "usual": [2, 1], "tool": [2, 2], "hand": [2, 3]}
-    assert "this tool 4 of 6, the usual map 3" in title(noise)
+    assert marks(noise) == {
+        "notebook": [1, 1], "usual": [2, 1], "both": [1, 2], "tool": [2, 2], "hand": [2, 3],
+    }  # fmt: skip
+    assert "usual map 3 of 6, simple rule 3, this tool 4" in title(noise)
 
     bars = draw(figures.luck_figure, results)
     good, wrong = ({bar.get_gid(): bar.get_height() for bar in a.patches} for a in bars.axes)
@@ -610,14 +692,41 @@ def test_the_figures_show_the_right_numbers(results):
 
     alarm = draw(figures.alarm_figure, results)
     texts = [text.get_text() for axes in alarm.axes for text in axes.texts]
-    # Both noise levels: 7 good maps, 2 of them above the limit, and 14 bad ones, 12 above.
-    assert "2 bad maps the misfit misses" in texts and "12 bad maps it flags" in texts
-    assert "flags 12 of 14 bad maps and 2 of 7 good ones" in title(alarm)
+    # Both noise levels: 8 good maps, 3 of them above the limit, and 13 bad ones, 11 above.
+    assert {"2 bad maps the misfit misses", "11 bad maps it flags"} <= set(texts)
+    assert {"5 good maps it passes", "3 good maps it flags"} <= set(texts)
+    assert "flags 11 of 13 bad maps and 3 of 8 good ones" in title(alarm)
+
+
+def test_a_column_with_fewer_rolls_is_named(results):
+    rows = [row for row in one_edge_rows() if (row[0], row[1]) != (1002, 2)]
+    write(results, "one_edge", rows)
+    note = draw(figures.one_edge_figure, results).texts[-1].get_text()
+    assert note.startswith("Light dots: 3 test rolls (2 with 2 edges: not every roll has so many)")
+
+
+def test_both_maps_of_the_story_have_the_same_scale():
+    figure = figures.new_figure(472, "two maps")
+    color = np.arange(50.0)
+    small = np.column_stack([color, np.sin(color)])
+    figures.draw_maps(figure, (("usual", 328), ("repaired", 560)), (small, 3 * small), color)
+    for limits in ("get_xlim", "get_ylim"):
+        one, other = (np.ptp(getattr(axes, limits)()) for axes in figure.axes)
+        assert one == pytest.approx(other)
+    # Both hold all of their map, and one unit is as long to the right as upwards.
+    axes = figure.axes[1]
+    assert np.ptp(axes.get_ylim()) >= np.ptp(3 * small[:, 0])
+    assert np.ptp(axes.get_ylim()) / 300 == pytest.approx(np.ptp(axes.get_xlim()) / 220)
 
 
 def test_the_story_takes_a_noisy_roll_first(results):
     # The usual map is bad with every setting, the repair is good: 1000 at noise 0.1, then 1002.
     assert list(figures.story_runs(results)) == [(0.1, 1000, 5), (0.5, 1002, 5)]
+    # With a good usual map the first one has no story to tell. Column 10 is the map error.
+    first = ("roll", 500, 0.1, 1000, "usual")
+    rows = [(*r[:10], 0.09, *r[11:]) if r[:5] == first else r for r in simple_rows()]
+    write(results, "simple", rows)
+    assert list(figures.story_runs(results)) == [(0.5, 1002, 5)]
 
 
 def test_the_small_pictures_do_not_overlap():
