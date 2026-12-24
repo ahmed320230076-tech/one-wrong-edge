@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.png binary
+*.gif binary
+*.npz binary
+# the old notebook keeps its own line ends
+notebooks/*.ipynb -text

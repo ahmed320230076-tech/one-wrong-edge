@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One wrong edge</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<h1>One wrong edge</h1>
+<p>These points lie on <span id="where"></span>. The program joins every point to its nearest neighbours and draws a flat
+map from these edges alone. One edge that jumps across a gap is enough to ruin it.</p>
+
+<div class="controls">
+  <label>Shape
+    <select id="shape">
+      <option value="roll">roll</option>
+      <option value="s">S-curve</option>
+      <option value="bowl">bowl</option>
+      <option value="tube">tube</option>
+    </select>
+  </label>
+  <label><span>Neighbours <output id="k-value" for="k"></output></span>
+    <input id="k" type="range" min="5" max="30" step="1">
+  </label>
+  <label><span>Noise <output id="noise-value" for="noise"></output></span>
+    <input id="noise" type="range" min="0" max="1" step="0.05">
+  </label>
+  <button id="new" type="button">New points</button>
+</div>
+
+<div class="stage">
+  <div class="actions">
+    <div class="buttons">
+      <button id="add" type="button">Add a wrong edge</button>
+      <button id="repair" type="button" class="main-button">Repair</button>
+      <button id="again" type="button">Start again</button>
+    </div>
+    <p id="message" role="status" aria-live="polite"></p>
+  </div>
+
+  <figure class="space-box">
+    <h2>The points in space</h2>
+    <canvas id="space" tabindex="0" role="img" aria-label="The points in space"></canvas>
+    <figcaption>
+      <p id="edge-line"></p>
+      <p id="graph-line"></p>
+      <p class="small">Drag or use the arrow keys to turn. <span class="swatch" aria-hidden="true"></span>A thick orange line is a
+      wrong edge: along the surface, the way between its ends is more than twice as long. This page knows the true surface; the
+      program does not.</p>
+    </figcaption>
+  </figure>
+
+  <figure class="map-box">
+    <h2>The map: the same points, laid flat</h2>
+    <canvas id="map" role="img" aria-label="The flat map"></canvas>
+    <figcaption>
+      <div id="lamp" role="status" aria-live="polite"></div>
+      <p id="error-line"></p>
+      <p class="small">Misfit compares the ways along the edges with the distances on the map. The program can calculate it without
+      knowing the true surface. A map fits up to 0.006, unless one single edge carries more than 25% of all ways: then the whole map
+      hangs on that edge.</p>
+    </figcaption>
+  </figure>
+</div>
+
+<section id="table-box" hidden>
+  <h2>The 15 graphs that Repair tries</h2>
+  <p class="small">Each cell is the misfit of one graph. Smaller is better. The tick means that this map can be trusted. An added edge
+  is part of every usual graph here, so the repair has to get rid of it.</p>
+  <table>
+    <thead><tr><th scope="col">Repair, by neighbours</th><th scope="col">8</th><th scope="col">12</th><th scope="col">20</th></tr></thead>
+    <tbody id="tried"></tbody>
+  </table>
+  <p class="small">The rule: a usual graph stays if its map can be trusted. If none can, the repaired graph with the smallest misfit
+  is taken, but only among those whose map can be trusted. If there is none, nothing is changed.</p>
+</section>
+
+<section class="words">
+  <h2>How it works</h2>
+  <p>The program joins each point to its nearest neighbours and takes the shortest way along these edges between every two points.
+  It draws a flat map whose distances are as close to these ways as it can (a method called Isomap).
+  If the ways and the map disagree, either some edges are wrong or no flat map exists. Repair tries other graphs and takes the one
+  whose ways and map agree best.</p>
+  <details>
+    <summary>Read more: the misfit</summary>
+    <p>misfit = 1 &minus; r&sup2;</p>
+    <p>r is the correlation, over all pairs of points, between the length of the shortest way along the edges and the distance on the
+    map. The misfit is 0 when the pairs, drawn as way against distance, lie on one straight line. It is Tenenbaum, de Silva and
+    Langford's "residual variance" (2000).</p>
+    <p>A repair starts from 8, 12 or 20 neighbours and removes edges. "Both ends must choose each other" keeps an edge only if each
+    point has the other among its nearest. The plane check keeps an edge only if it lies close to the flat neighbourhood at both of
+    its ends (a few edges come back if the points would fall apart without them).</p>
+  </details>
+</section>
+
+<footer class="small">Everything is calculated on your computer. Nothing is loaded from the network.</footer>
+</main>
+<script src="unroll.js"></script>
+<script src="page.js"></script>
+</body>
+</html>

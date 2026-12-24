@@ -1,0 +1,127 @@
+/* Colours by role. Text never wears them. */
+:root {
+  --page: #f9f9f9;
+  --surface: #ffffff;
+  --ink: #191919;
+  --muted: #666666;
+  --grid: #e7e7e7;
+  --border: rgba(11, 11, 11, 0.1);
+  --edge: #767676;
+  --line: #c2c2c2;
+  --low: #84b9f3;
+  --high: #0e3d7e;
+  --wrong: #f47230;
+  --good: #0aac23;
+  --warn: #fbb315;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0b0b0b;
+    --surface: #191919;
+    --ink: #efefef;
+    --muted: #9c9c9c;
+    --grid: #303030;
+    --border: rgba(255, 255, 255, 0.1);
+    --edge: #8a8a8a;
+    --line: #474747;
+    --low: #b6d5f8;
+    --high: #1757ac;
+    --wrong: #e76624;
+  }
+}
+
+* { box-sizing: border-box; }
+
+/* Sizes in rem follow the text size that a visitor has chosen in the browser. */
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: 100%/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+[hidden] { display: none !important; }
+
+main { max-width: 1080px; margin: 0 auto; padding: 14px 16px 40px; }
+h1 { margin: 0 0 2px; font-size: 1.625rem; }
+h2 { margin: 0 0 4px; font-size: 1rem; }
+p { margin: 0 0 8px; }
+.small { font-size: 0.8125rem; color: var(--muted); }
+section, footer { max-width: 860px; margin: 24px 0 0; }
+
+.controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }
+.controls label { display: flex; flex: 1 1 150px; flex-direction: column; font-size: 0.8125rem; color: var(--muted); }
+output { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+select, button {
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+select { font-size: 1rem; }
+input[type="range"] { width: 100%; height: 44px; margin: 0; accent-color: var(--ink); }
+button { cursor: pointer; }
+.main-button { min-width: 7em; background: var(--ink); border-color: var(--ink); color: var(--surface); font-weight: 600; }
+button[aria-disabled="true"] { cursor: default; background: var(--surface); color: var(--muted); }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+/* A phone: one column, and the buttons stand between the two pictures. */
+.stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 12px 0 0; }
+.space-box { order: 1; }
+.actions { order: 2; }
+.map-box { order: 3; }
+.buttons { display: flex; flex-wrap: wrap; gap: 10px; }
+.buttons button { flex: 1 1 100%; }
+#message { min-height: 7.5em; margin: 10px 0 0; }
+
+figure { margin: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+figcaption p { margin: 0; font-variant-numeric: tabular-nums; }
+figcaption .small { margin-top: 6px; }
+canvas { display: block; width: 100%; height: 280px; }
+/* A finger that moves up or down scrolls the page, sideways it turns the points. */
+#space { cursor: grab; touch-action: pan-y; }
+.swatch { display: inline-block; width: 18px; height: 5px; margin: 0 6px 0 2px; border-radius: 2px; vertical-align: middle;
+  background: var(--wrong); }
+
+/* The sign says it without colour, the words say it without the sign. */
+#edge-line, #lamp { min-height: 32px; font-size: 1.0625rem; font-weight: 600; }
+#edge-line { padding-top: 3px; }
+#lamp { display: flex; align-items: center; gap: 10px; }
+.sign { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--good); color: #ffffff; font-weight: 700; }
+.sign.warn { background: var(--warn); color: #191919; }
+
+summary { min-height: 44px; padding: 10px 0; cursor: pointer; font-weight: 600; }
+
+table { width: 100%; margin: 4px 0 8px; border-collapse: collapse; table-layout: fixed; font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums; }
+th, td { padding: 4px 6px; border-bottom: 1px solid var(--grid); text-align: right; }
+th:first-child { width: 40%; padding-left: 0; text-align: left; }
+tbody th { font-weight: 400; }
+td.winner { font-weight: 700; outline: 2px solid var(--ink); outline-offset: -2px; }
+
+@media (max-width: 560px) {
+  main { padding: 12px 12px 32px; }
+  figure { padding: 8px; }
+  .controls label { flex-basis: 40%; }
+}
+
+/* Room for both pictures side by side: the whole story on the screen of a small laptop. */
+@media (min-width: 760px) {
+  .stage { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .actions { display: flex; flex-wrap: wrap; order: 0; grid-column: 1 / -1; align-items: center; gap: 8px 16px; }
+  .buttons { flex: none; }
+  .buttons button { flex: none; }
+  /* Room for the longest message, so that the pictures stay where they are. */
+  #message { display: flex; flex: 1 1 24rem; align-items: center; min-height: 4.5em; margin: 0; }
+}
+
+@media (min-width: 1000px) {
+  #message { min-height: 3em; }
+}
