@@ -4,3 +4,5 @@
 *.npz binary
 # the old notebook keeps its own line ends
 notebooks/*.ipynb -text
+# GitHub should not count the old notebook as code of this project
+*.ipynb linguist-documentation

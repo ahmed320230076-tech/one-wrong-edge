@@ -737,6 +737,7 @@ def tool_answers(rows):
     )
 
 
+IN_SUMMARY = "[results/summary.md](results/summary.md)"
 METHODS_NOTE = (
     f"{GOOD_RULE} Both kinds of setting are chosen with the truth, except for this tool, which "
     "never sees it.",
@@ -755,7 +756,7 @@ def methods_block(folder):
         f"{noise:g}, and in brackets the median map error.",
         *METHODS_NOTE,
         tool_answers(methods["unroll"]),
-        "Other noise levels: [results/summary.md](results/summary.md)." if len(found) > 1 else "",
+        f"Other noise levels: {IN_SUMMARY}." if len(found) > 1 else "",
     )
 
 
@@ -992,6 +993,8 @@ def summary_text(folder, missing):
     sections = [*BLOCKS.values(), *EXTRA.items()]
     for title, make in sections:
         body = made(make, folder, missing) or "Not made: a file is missing or not right.\n"
+        # In the README this link leads here; from here it leads to the longer table.
+        body = body.replace(IN_SUMMARY, "[further down](#other-methods-all-noise-levels)")
         parts.append(f"## {title}\n\n{body}")
     return "\n".join(parts)
 

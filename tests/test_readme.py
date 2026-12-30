@@ -503,6 +503,7 @@ UNCHECKED = {
     "1 when": "the definition; test_maps.py checks it",
     "So the misfit is 0 when ways and map agree": "the definition",
     "has been known since 2002": "the year of a paper in the references",
+    "(CC BY 4.0)": "the name of a licence",
     "half": "a word",
 }
 
@@ -602,13 +603,34 @@ def test_the_table_of_files_names_every_module():
     assert sorted(named) == sorted(modules - {"__init__", "__main__"})
 
 
+def linked_file(target):
+    """What a link of the README leads to. The badge leads to a page on GitHub, made from a file."""
+    name = target.removeprefix("../../actions/workflows/").removesuffix("/badge.svg")
+    return ROOT / (target if name == target else f".github/workflows/{name}")
+
+
 def test_links_and_images():
     links = re.findall(r"(!?)\[([^\]]*)\]\(([^)]*)\)", README)
     assert len(links) > 8
     for image, alt, target in links:
         if not target.startswith("https://"):
-            assert (ROOT / target).exists(), target
+            assert linked_file(target).exists(), target
         assert alt.strip() or not image, target
+
+
+def test_the_links_of_the_summary():
+    text = source("results/summary.md")
+    heads = {
+        re.sub(r"[^a-z0-9 -]", "", h.lower()).replace(" ", "-")
+        for h in re.findall(r"^#+ (.+)$", text, re.MULTILINE)
+    }
+    links = re.findall(r"\]\(([^)]+)\)", text)
+    assert links
+    for link in links:
+        if link.startswith("#"):
+            assert link[1:] in heads, link
+        else:
+            assert (ROOT / "results" / link).exists(), link
 
 
 def test_the_page_loads_nothing_from_the_internet():

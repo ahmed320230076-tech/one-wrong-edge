@@ -125,7 +125,7 @@ Usual map: the best of 8, 12 or 20 neighbours, by the misfit. All other columns:
 | UMAP | 0 (0.217) | 0 (0.217) | 15 | 0.997 |
 | This tool (without the truth) | 20 (0.010) | 20 (0.010) | - | 1.000 |
 
-Good maps of 20 test rolls with 500 points and noise 0.03, and in brackets the median map error. A good map has a map error of at most 0.1. Both kinds of setting are chosen with the truth, except for this tool, which never sees it. A setting is a number of neighbours, or the perplexity for t-SNE. Neighbours kept: trustworthiness (1 is all), median, at the best setting for each roll. This tool said that no map can be trusted on 0 of 20 rolls, and trusted a wrong map on 0 of 20. Other noise levels: [results/summary.md](results/summary.md).
+Good maps of 20 test rolls with 500 points and noise 0.03, and in brackets the median map error. A good map has a map error of at most 0.1. Both kinds of setting are chosen with the truth, except for this tool, which never sees it. A setting is a number of neighbours, or the perplexity for t-SNE. Neighbours kept: trustworthiness (1 is all), median, at the best setting for each roll. This tool said that no map can be trusted on 0 of 20 rolls, and trusted a wrong map on 0 of 20. Other noise levels: [further down](#other-methods-all-noise-levels).
 
 ## Handwritten digits
 

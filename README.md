@@ -1,5 +1,7 @@
 # One wrong edge
 
+[![tests](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
+
 Take a long strip of paper with 500 dots on it and roll it up. A program is told only where the dots
 are in space. Can it find the flat strip again?
 
@@ -358,7 +360,9 @@ seconds. All tables are in [results/summary.md](results/summary.md).
 - Venna and Kaski (2001), [Neighborhood preservation in nonlinear projection
   methods](https://doi.org/10.1007/3-540-44668-0_68), ICANN. The measure "neighbours kept".
 
-The digits are from the UCI Machine Learning Repository, as they come with scikit-learn.
+The digits are [Optical Recognition of Handwritten
+Digits](https://archive.ics.uci.edu/dataset/80/optical+recognition+of+handwritten+digits) by Alpaydin
+and Kaynak from the UCI Machine Learning Repository (CC BY 4.0), as they come with scikit-learn.
 
 This began as a course project. The original notebook is in
 [notebooks/](notebooks/original_notebook.ipynb).
